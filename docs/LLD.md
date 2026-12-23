@@ -1,0 +1,217 @@
+# E-Go — Low-Level Design (LLD)
+
+Companion to [`HLD.md`](./HLD.md). Defines entities, APIs, state machines, pricing math, bargaining protocol and matching algorithm.
+
+## 1. Domain Model
+
+```mermaid
+erDiagram
+  USER ||--o{ RIDER_PROFILE : has
+  DRIVER ||--o{ VEHICLE : owns
+  DRIVER ||--o{ DRIVER_LOCATION_PING : emits
+  CITY ||--o{ RATE_CARD : has
+  RIDER_PROFILE ||--o{ BOOKING : makes
+  DRIVER ||--o{ BOOKING : serves
+  BOOKING ||--|| NEGOTIATION : negotiated_by
+  NEGOTIATION ||--o{ NEGOTIATION_MESSAGE : has
+  BOOKING ||--o{ TRIP_EVENT : records
+  BOOKING ||--|| PAYMENT : settles_via
+  DRIVER ||--o{ LEDGER_ENTRY : earns
+  BOOKING ||--o{ RATING : rated_in
+  RATE_CARD {
+    uuid id
+    uuid city_id
+    enum vehicle_type
+    int base_fare_paise
+    int per_km_paise
+    int min_fare_paise
+    int version
+  }
+```
+
+### Key tables (PostgreSQL; money in paise as `bigint`, never float)
+
+| Table | Important columns |
+|---|---|
+| `users` | id, phone (unique), role, status, created_at |
+| `rider_profiles` | user_id, name, trust_score, trips_count, cancel_count |
+| `drivers` | user_id, city_id, vehicle_type, kyc_status, approval_status, is_online, rating_avg, trust_score, payout_account_ref |
+| `vehicles` | driver_id, reg_no (unique), type (`E_RICKSHAW`/`AUTO`/`BIKE`), model, permit_no, is_active |
+| `rate_cards` | city_id, vehicle_type, base/per-km/min-fare, band_low_pct, band_high_pct, effective_from, version |
+| `bookings` | id, rider_id, driver_id (nullable until assigned), vehicle_type requested, pickup/dropoff (lat,lng,address,label), booked_distance_m, status, agreed_fare_paise (immutable once locked), fare_locked_at, rate_card_version, sfp_paise, source (`DIRECT`/`BROADCAST`), idempotency_key (unique) |
+| `negotiations` | id, booking_id, status, round_no, expires_at, current_offer_paise, offered_by |
+| `negotiation_messages` | negotiation_id, seq, actor, kind (`QUOTE`/`COUNTER`/`ACCEPT`/`REJECT`/`EXPIRE`), amount_paise, created_at |
+| `driver_pings` | driver_id, lat, lng, heading, speed, recorded_at (TTL-partitioned; hot copy in Redis) |
+| `payments` | booking_id, method (`UPI`/`CASH`/`WALLET`), gross_paise, commission_paise, driver_net_paise, status, gateway_ref |
+| `ledger_entries` | account (`DRIVER:<id>`/`PLATFORM`/`RIDER:<id>`), booking_id, debit/credit paise, balance_after, type |
+| `ratings` | booking_id, rater_id, ratee_id, role, stars (1–5), tags[], comment |
+| `route_snapshots` | booking_id, provider, booked_polyline, booked_distance_m, booked_duration_s, captured_at (retention per provider terms — see §10) |
+| `trip_trace_points` | booking_id, driver_id, seq, lat, lng, recorded_at, speed_mps, accuracy_m, heading — partitioned by day (our own driven-route asset) |
+| `canonical_routes` | origin_geohash6, dest_geohash6, vehicle_type, sample_count, median_distance_m, median_duration_s, distance_stddev_pct, canonical_polyline, confidence, first_seen_at, last_seen_at |
+| `route_edges` | from_cell, to_cell (small geo-cells), traversal_count, median_travel_s, median_speed_mps, last_seen_at |
+| `place_clusters` | center point, radius_m, kind (`STAND`/`POI`), pickup_count, drop_count, idle_driver_count, label (auto-detected stands/POIs) |
+
+Indexes: `bookings(rider_id, created_at)`, `payments(booking_id)`, GIST on pickup point for archived-trip analytics; hot geo entirely in Redis. Partition `driver_pings`/`trip_events` by day, drop after 90 days.
+
+## 2. API Contracts (REST + WebSocket)
+
+Base: `/api/v1`, auth: `Authorization: Bearer <jwt>` (driver/rider role claim). All creates accept `Idempotency-Key`.
+
+| Method & path | Purpose |
+|---|---|
+| `POST /auth/otp/request`, `POST /auth/otp/verify` | Phone login |
+| `POST /drivers/kyc`, `POST /drivers/vehicles` | Submit docs/vehicle (→ `PENDING` until admin approves) |
+| `POST /drivers/presence` `{lat,lng,status}` | Go on/off duty + location ping (also WS `location`) |
+| `GET /geo/nearby?lat=&lng=&vehicle_type=` | Available drivers: id, vehicle, rating, distance_m, eta_s, as_of |
+| `POST /pricing/estimate` `{pickup, dropoff, vehicle_type}` | Route distance, SFP, band `[low, high]`, min fare, breakdown. Distance/duration source: own Route Intelligence if confident, else geo provider (§10) |
+| `GET /internal/route-intelligence/estimate?from=&to=&vehicle_type=` | Own-dataset estimate: distance_m, duration_s, confidence, sample_count, source=`OWN`/`NONE` |
+| `POST /bookings` | Create booking + open negotiation (direct: `driver_id`; broadcast: null) |
+| `POST /negotiations/{id}/offer` `{amount_paise}` | Quote/counter (validated against band) |
+| `POST /negotiations/{id}/accept` \| `/reject` | Accept current offer / reject & close round |
+| `GET /negotiations/{id}` | Re-sync state (seq-based) |
+| `POST /bookings/{id}/start` `{pin}` / `/complete` / `/cancel` | Trip lifecycle |
+| `POST /bookings/{id}/change-destination` `{dropoff}` | Mid-trip destination change: returns new estimate; trip continues only after both sides accept the new locked total (else original destination & fare stand) |
+| `POST /bookings/{id}/pay` `{method}` | Settle (UPI intent or declare cash) |
+| `POST /bookings/{id}/ratings` | Rate counterpart (rider↔driver), tags |
+| WS `booking:{id}`, WS `geo:{geohash5}` | Negotiation events; nearby driver positions |
+
+Errors: `{code, message, retryable}` — e.g. `QUOTE_ABOVE_CAP`, `NEGOTIATION_EXPIRED`, `DRIVER_TAKEN`, `FARE_LOCKED`, `RATE_LIMITED`.
+
+## 3. Pricing Engine
+
+Configuration lives in `rate_cards` per city × vehicle type, seeded from prevailing local meter/stand rates and reviewed with drivers/unions. **Illustrative starting points (₹, must be localized):**
+
+| Vehicle | Base | Per km | Min fare |
+|---|---|---|---|
+| E-rickshaw | 15 | 8 | 30 |
+| Bike | 15 | 9 | 35 |
+| Small auto | 25 | 13 | 40 |
+
+**Distance-only pricing — no per-minute, waiting, traffic, or surge component.** This is deliberate: the fare depends only on the booked pickup→drop distance, so it can be honestly fixed before the trip starts.
+
+```
+distance_km = own Route Intelligence median if confidence ≥ threshold (§10),
+              else geo-provider route distance,
+              else great-circle × 1.3
+SFP         = max(min_fare, round(base + per_km × distance_km))   # shown to both sides
+band        = [round(SFP × band_low_pct), round(SFP × band_high_pct)]   # default 0.85 – 1.20
+```
+
+Rules:
+
+- Driver initial quote must be inside `band` (v1). Above-cap quotes are rejected with `QUOTE_ABOVE_CAP` and the driver sees the cap — this is the "don't charge higher" suggestion, enforced.
+- Rider counter-offers below `band.low` are rejected (protects driver dignity/income).
+- Every estimate returns a **breakdown** ("₹15 base + ₹8 × 3 km = ₹39") so both sides see *why*.
+- Rate-card changes are versioned and effective-dated; a booking pins the version used.
+
+### Price-Lock Guarantee (core product rule)
+
+1. Bargaining happens **only before the trip starts**. The moment an offer is accepted, the server writes `agreed_fare_paise`, `fare_locked_at`, the booked distance and the rate-card version onto the booking — and that fare becomes **immutable**.
+2. The payable fare = locked fare, always. Traffic delays, waiting, slower-than-expected travel, or the driver taking a longer route **never** change it. There are no end-of-trip "extra charges" — if a toll/parking is genuinely unavoidable it must be disclosed and included in the total *before* start, or the platform/driver absorbs it.
+3. Enforcement is in the server, not by goodwill: (a) no API accepts a fare edit once status ≥ `CONFIRMED` (`FARE_LOCKED` error); (b) payment creation rejects any amount ≠ `agreed_fare_paise`; (c) driver app simply has no fare field after confirmation — it shows the locked fare read-only.
+4. **Sole exception — mid-trip destination change:** trip is paused, a new distance-based estimate is issued, and the ride continues only if *both* rider and driver accept the new total (new lock, recorded as a fare-change event on the booking). If either declines, the original destination and original locked fare stand.
+5. Consumer-facing promise on both apps pre-booking: *"Fixed fare ₹X — same at drop, whatever the traffic."*
+
+**Worked example:** 3 km e-rickshaw → SFP = 15 + 8×3 = **₹39** → band **₹33–₹47**. Driver quotes ₹47, rider counters ₹42, driver accepts → **₹42 locked before start**. The trip hits traffic, takes 25 minutes and 3.6 km instead — rider still pays ₹42 at drop. No argument, no increase.
+
+## 4. Negotiation Protocol (Bargaining)
+
+State machine: `OPEN → (QUOTE|COUNTER)* → ACCEPTED | REJECTED | EXPIRED`
+
+Rules:
+
+1. Max **3 offer rounds** total, **60 s** wall-clock (configurable per city), each offer valid for **20 s** rolling. Negotiation exists only in `REQUESTED`/`NEGOTIATING` — once the trip starts, no offers are possible.
+2. Amounts must be inside the band and monotonic (counter must move toward the other side).
+3. First `ACCEPT` locks **both driver and fare**: `booking.driver_id` set under a conditional update (`WHERE driver_id IS NULL`) — loser drivers get `DRIVER_TAKEN` — and `agreed_fare_paise` + `fare_locked_at` are written in the same transaction (see Price-Lock Guarantee above).
+4. Phoenix rule: on expiry either side may reopen **once** at the SFP (one-tap "book at ₹39").
+5. No contact details in free text (v1: no free chat at all — offers + preset reasons only: "Too far", "Fixed rate please"). This kills abuse and keeps bargaining fast.
+6. Anti-spam: rider ≤ 5 open negotiations, driver ≤ 1 active negotiation per trip window; counters rate-limited (1 per 3 s).
+
+## 5. Geo & Matching
+
+- Driver ON-duty ping → Redis `GEOADD drivers:{city}:{vehicle_type}` + TTL key (30 s refresh). Rider query = `GEOSEARCH` radius 1 km, expand to 2 km, then 3 km if empty.
+- **Trace capture:** pings sent while a booking is `IN_PROGRESS` carry `booking_id` and are dual-written: to Redis for live tracking *and* (via Kafka `trip.trace` events) to `trip_trace_points` as the permanent driven-route record. Pings outside trips only update presence (kept in Redis, not persisted point-by-point) — except aggregated idle-time used for stand detection in §10.
+- Ranking score (direct-broadcast and map order):
+
+```
+score = 0.5 × eta_minutes_norm + 0.3 × (1 − driver_rating/5) + 0.2 × recent_cancel_rate
+```
+
+(lower is better; distance dominates so the closest sensible driver wins).
+- Map shows drivers with `as_of` timestamps; pings older than 30 s are dropped from results.
+
+## 6. Booking / Trip State Machine
+
+`REQUESTED → NEGOTIATING → CONFIRMED (fare locked here) → DRIVER_ARRIVED → IN_PROGRESS → COMPLETED → PAID → RATED`
+Side exits: `CANCELLED_BY_RIDER`, `CANCELLED_BY_DRIVER`, `EXPIRED`. Cancellation fee applies only after driver arrives (free before acceptance). Auto-cancel: driver no-show after 5 min at pickup → rider can cancel free + driver strike.
+
+**Fare immutability:** `agreed_fare_paise` can be set exactly once, at the `NEGOTIATING → CONFIRMED` transition (plus the destination-change re-lock in §3). Enforced by an application guard on every booking update and a DB check constraint; any later write attempt fails with `FARE_LOCKED` and is audit-logged.
+
+## 7. Payments & Ledger
+
+- Gross = **locked agreed fare, exactly** — payment creation validates `amount == agreed_fare_paise` server-side; there is no tip/extra-charge field in v1, so the amount paid at drop can never exceed the amount agreed before start. Commission (configurable, start 10%, see feasibility doc) → `payments.commission_paise`; driver net credited to ledger immediately, payout batched daily to bank/UPI.
+- Cash trips: driver taps "cash collected`; platform still accrues commission debt settled against next UPI earnings / weekly payout deduction. This is the standard India-operator pattern and must be in the ledger from day 1.
+- **Double-entry invariant:** Σ debits = Σ credits per booking; nightly reconciliation job alerts on any imbalance.
+
+## 8. Rating & Trust
+
+- Post-trip only, both directions, 1–5 stars + tags: rider tags → `late_pickup_report`, `polite`; driver tags (when driver rates rider) → `abused`, `no_show_risk`. Free text optional, moderated.
+- Trust score = weighted blend of rating avg, completed trips, cancellation/no-show rate. Low-trust drivers surface lower in ranking and may get quote-cap tightened; repeat abuse → suspension workflow for admin.
+
+## 9. Module Layout (MVP → Scale-out)
+
+```
+server/
+  modules/ identity/ geo/ pricing/ negotiation/ trip/ payment/ rating/ notify/ admin/ route-intelligence/
+  shared/  auth, errors, idempotency, outbox, audit_log, cache (STACK.md §6)
+apps/ rider-app/ driver-app/ admin-web/
+```
+
+Event outbox pattern: every state change writes an outbox row in the same TX; a relay publishes to Kafka → notifications, analytics, payout queue. Idempotency keys on booking/payment creation make retries safe on flaky networks.
+
+**Deliberately not in v1:** pathfinding beyond maps API, surge/demand/time-based pricing of any kind (fare is distance-only and locked pre-trip), mid-trip fare negotiation (destination change is the only re-lock path), multi-stop trips.
+
+## 10. Route Capture & Own Route Intelligence
+
+Goal: start on a paid geo provider, end up owning the route knowledge for our operating localities — cutting per-request API cost and removing lock-in. Three phases; **Phase A capture is mandatory in MVP**, because traces cannot be reconstructed later.
+
+### Phase A — Shadow capture (MVP, day 1)
+
+For every booking, persist:
+
+1. `route_snapshots`: provider name, booked polyline, distance, duration — the basis of the locked fare (retention bounded by that provider's terms, see *Compliance* below).
+2. `trip_trace_points`: the driver's actual driven GPS trace during `IN_PROGRESS` (from §5 dual-write). **This is the primary own-data asset** — it is ours regardless of provider terms. Also persist actual driven distance (sum of haversine segments, noise-filtered) and actual duration on the completed booking for estimator training/validation.
+3. OD pair geohashes (origin6 × dest6; geohash-6 ≈ 1.2 km × 0.6 km cells — the right grain for locality trips) and pickup/drop points for place-cluster detection.
+
+Volume check: 10-minute trip × ping/5 s ≈ 120 points; 1,000 trips/day ≈ 120 k points/day — trivial for day-partitioned Postgres; drop raw points older than ~1 year, keep aggregates indefinitely in `canonical_routes`/`route_edges`.
+
+### Phase B — Own OD estimator (post-pilot)
+
+Aggregation job (nightly + hourly for busy corridors) per `(origin6, dest6, vehicle_type)`:
+
+```
+clean trace: drop points with accuracy_m > 65, drop teleports (implied speed > 25 m/s),
+             drop stationary heads/tails at pickup/drop
+actual_distance = Σ haversine(consecutive kept points)   (smoothed)
+duration        = last − first kept point timestamp
+canonical route = median distance/duration over samples; typical polyline =
+                  the medoid trace (sample closest to median distance), direction-aware
+confidence      = HIGH if sample_count ≥ 20 AND distance_stddev_pct < 15 AND last_seen < 90d
+                  MEDIUM if sample_count ≥ 8 AND stddev < 25%   (shadow-only)
+```
+
+Serving rule (used by Pricing §3): `HIGH` confidence → use own median distance/duration, **no provider call**; otherwise call provider, store snapshot, and keep learning. Every estimate logs `(source, own_distance, provider_distance)` whenever both exist, to measure own-vs-provider error; an OD pair is promoted/demoted by that error, not by sample count alone.
+
+### Phase C — Own routing (scale phase)
+
+1. Import OpenStreetMap extracts for each operating city → build a routable road graph; self-host an engine (OSRM or Valhalla).
+2. **Map-match** our captured traces onto OSM edges (snap each trace to the nearest plausible edge sequence; unmatched segments vote for new/updated edges). Traversal counts + median speeds per edge give us measured travel times per time-of-day bucket.
+3. Routing requests first hit our engine; provider is fallback only outside OSM coverage/our operating areas. ETA then comes from *our measured edge speeds*, not provider traffic.
+
+Exports beyond pricing: driver ETAs, "busy corridor" heatmaps, stand detection (`place_clusters` from pickup/drop/idle clustering — DBSCAN-style, min samples per cluster), new-locality selection (densest OD demand with no supply), and offline-capable cached routes for repeat corridors.
+
+### Compliance & privacy
+
+- **Provider terms first:** some providers (notably Google Maps Platform) restrict storing/caching returned geometry beyond short windows and limit use in derived datasets. Before retaining `booked_polyline` long-term, choose a provider whose terms permit our use or keep only the distance/duration facts the terms allow — the driven traces are unaffected. Legal check is a launch gate.
+- Rider home/work points are sensitive: exact coordinates stay in the booking record behind role-based access; analytics/aggregation uses truncated geohashes only; traces are linked to *bookings/drivers* (consented operational data), never sold or shared raw.
+- **Success metric:** own-estimate coverage (% of bookings priced without a provider routing call) per city, target >50% on repeat corridors within the pilot quarter, with own-vs-actual distance error < provider-vs-actual error before widening promotion thresholds.
