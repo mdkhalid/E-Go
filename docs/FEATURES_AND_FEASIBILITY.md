@@ -4,21 +4,29 @@
 
 ### P0 — MVP (launch in ONE locality/city)
 
+**Easy onboarding (both sides — P0 design requirement)**
+- Language selection on first launch (local language first); big tap targets, minimal typing, voice-friendly.
+- **Rider:** phone OTP only to start — name/profile optional and skippable, location permission asked just-in-time (when pinning pickup, with a plain-language reason), saved places (Home/Stand/Market/Station) added in one tap *after* first booking. Goal: first fare estimate within a minute of opening the app.
+- **Driver:** a single guided checklist, completable in one sitting (target <15 min): OTP → name + vehicle number/type → photo upload of license/RC/permit (with on-screen framing/lighting guidance, draft auto-saved so an interrupted signup resumes exactly where it stopped) → payout UPI/bank → short 3-screen "how pricing & bargaining works" primer. Live status shown in-app (Documents pending → Under review → Approved/Rejected-with-reason + what's missing), push/SMS on every change; assisted completion at stand camps for drivers who need help. No passenger trips until approved, but the driver can explore training/earnings screens meanwhile.
+
 **Rider app**
 - OTP login; pickup/drop pins with saved places (Home, Stand, Market, Station)
 - Map of nearby available drivers (vehicle type, rating, ETA, "updated Xs ago")
 - Fare card before booking: SFP, band, full breakdown per vehicle type, with the promise **"Fixed fare ₹X — same at drop, whatever the traffic"**
 - Direct-book a visible driver or broadcast request
 - Bargain (pre-trip only): accept / counter / reject with presets, timer, round indicator. On accept, the fare shown becomes the locked fare
-- Trip screen: driver/vehicle details, live tracking, share trip, SOS, locked fare displayed throughout
+- **Easy live tracking of the commute:** one plain-language status line always visible — *Finding driver → Driver arriving (ETA x min) → On trip → Reached* — with driver/vehicle/photo, live map movement, locked fare, one-tap share-trip and SOS. No menus to hunt through mid-trip.
 - Pay exactly the locked fare by UPI or cash — no increase at trip end for traffic, waiting, delay or route taken; receipt; rate driver
+- **Trip history:** "My trips" list (date, route, vehicle, fare paid, payment method, driver rating) with month filter/search; tap any trip for its route map, receipt (share/download), and **"book again"** (same pickup→drop prefilled, fresh fare estimate); frequent routes surface as one-tap suggestions on the home screen.
 
 **Driver app**
-- KYC + vehicle onboarding (admin-approved), go ON/OFF duty
+- KYC + vehicle onboarding (admin-approved, per the easy-onboarding flow above), go ON/OFF duty
 - One-tap quote inside the allowed band (slider clamped to band, cap explained)
 - Accept/counter/reject offers; incoming-request sound + vibration (hands-free safe)
 - Trip flow with start PIN, navigation deep-link, end trip. Locked fare shown read-only — no fare editing after confirmation, and no extra charges can be added at drop
+- **Easy commute tracking while driving:** incoming offer is a full-screen card (pickup, drop, locked-band fare, big Accept/Reject); during the trip the same plain status flow (To pickup → Rider boarded → On trip → Reached) with one-tap navigation — no texting or menu-diving while moving.
 - Earnings screen: today/week, cash commission due, payout status; rate rider
+- **Trip & earnings history:** chronological trip list (date, route, gross fare, commission, net earned, payment mode) with day/week/month filter and totals; tap a trip for route, rider rating received, and payout status; weekly summary (trips, hours online, net earned); export/share statement for records or loans.
 
 **Route data (build from day 1)**
 - Capture every booked provider route *and* the driver's actual driven GPS trace into our own PostGIS store (`route_snapshots`, `trip_trace_points`) — this dataset cannot be backfilled later, so it is P0 even though we initially price/reroute via the provider

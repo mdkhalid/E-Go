@@ -34,7 +34,8 @@ erDiagram
 | Table | Important columns |
 |---|---|
 | `users` | id, phone (unique), role, status, created_at |
-| `rider_profiles` | user_id, name, trust_score, trips_count, cancel_count |
+| `rider_profiles` | user_id, name (nullable — onboarding must not require it), trust_score, trips_count, cancel_count |
+| `rider_places` | id, rider_id, label (`HOME`/`WORK`/`STAND`/`CUSTOM`), lat, lng, address_label, is_default |
 | `drivers` | user_id, city_id, vehicle_type, kyc_status, approval_status, is_online, rating_avg, trust_score, payout_account_ref |
 | `vehicles` | driver_id, reg_no (unique), type (`E_RICKSHAW`/`AUTO`/`BIKE`), model, permit_no, is_active |
 | `rate_cards` | city_id, vehicle_type, base/per-km/min-fare, band_low_pct, band_high_pct, effective_from, version |
@@ -51,7 +52,7 @@ erDiagram
 | `route_edges` | from_cell, to_cell (small geo-cells), traversal_count, median_travel_s, median_speed_mps, last_seen_at |
 | `place_clusters` | center point, radius_m, kind (`STAND`/`POI`), pickup_count, drop_count, idle_driver_count, label (auto-detected stands/POIs) |
 
-Indexes: `bookings(rider_id, created_at)`, `payments(booking_id)`, GIST on pickup point for archived-trip analytics; hot geo entirely in Redis. Partition `driver_pings`/`trip_events` by day, drop after 90 days.
+Indexes: `bookings(rider_id, created_at DESC)` and `bookings(driver_id, created_at DESC)` (both history lists), `payments(booking_id)`, GIST on pickup point for archived-trip analytics; hot geo entirely in Redis. Partition `driver_pings`/`trip_events` by day, drop after 90 days. Booking history itself is retained for the account's lifetime (receipts, earnings statements); trace raw points expire per §10 while booking/OD records remain.
 
 ## 2. API Contracts (REST + WebSocket)
 
@@ -61,6 +62,12 @@ Base: `/api/v1`, auth: `Authorization: Bearer <jwt>` (driver/rider role claim). 
 |---|---|
 | `POST /auth/otp/request`, `POST /auth/otp/verify` | Phone login |
 | `POST /drivers/kyc`, `POST /drivers/vehicles` | Submit docs/vehicle (→ `PENDING` until admin approves) |
+| `GET /drivers/me/onboarding` | Driver onboarding checklist: per-step status, missing/rejected docs with reason — resumable draft state for the guided flow |
+| `PATCH /riders/me` `{name?, language?}` | Optional rider profile completion (onboarding never blocks on name) |
+| `GET /riders/me/places`, `POST /riders/me/places` | Saved places for one-tap pickup/drop |
+| `GET /bookings/history?cursor=&from=&to=` | Own trip history (rider: trips taken; driver: trips served + per-trip gross/commission/net) — cursor-paginated, newest first |
+| `GET /bookings/{id}` | Single-trip detail/receipt: route, booked & actual distance/duration, locked fare, payment, both ratings (parties to the booking only) |
+| `POST /bookings/{id}/rebook` | "Book again": creates a *new* booking prefilled with this trip's pickup/drop (fresh estimate + fresh negotiation/lock — the old locked fare is never reused) |
 | `POST /drivers/presence` `{lat,lng,status}` | Go on/off duty + location ping (also WS `location`) |
 | `GET /geo/nearby?lat=&lng=&vehicle_type=` | Available drivers: id, vehicle, rating, distance_m, eta_s, as_of |
 | `POST /pricing/estimate` `{pickup, dropoff, vehicle_type}` | Route distance, SFP, band `[low, high]`, min fare, breakdown. Distance/duration source: own Route Intelligence if confident, else geo provider (§10) |

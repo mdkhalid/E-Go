@@ -13,7 +13,7 @@ Local commuters (station, market, office, school — usually 1–6 km) face hagg
 2. Remove unfair haggling: show both sides a fair-price band; bound quotes to that band.
 3. Allow fast, polite bargaining inside the band (max 3 rounds / ~60 s) without phone calls — **only before the trip starts**.
 4. **Price-lock guarantee:** the fare agreed before start is the fare paid at end. No increase for traffic, waiting, delays, or the route actually taken. No undisclosed charges (toll/parking only if shown and included before start).
-5. Work for low-end phones, patchy networks, cash + UPI, and short trips.
+5. Work for low-end phones, patchy networks, cash + UPI, and short trips — with **easy onboarding for both sides** (OTP-only riders; guided, resumable driver KYC), **one-glance live tracking** during the commute, and **complete trip/earnings history** for both rider and driver (endpoints in LLD §2).
 6. Scale city-by-city to many cities without redesign.
 7. **Own the route data:** capture every booked route and every driven GPS trace into our own store from day 1, so over time distance/ETA estimates (and eventually routing itself) come from our own dataset instead of a paid geo provider.
 
