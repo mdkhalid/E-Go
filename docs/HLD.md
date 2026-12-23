@@ -75,6 +75,7 @@ Launch shape: **modular monolith** (one deployable, separate modules) with the b
 | Payment & Ledger | UPI/cash/wallet, commission, driver payout ledger, refunds, receipts, reconciliation | Sync payment, async settlement |
 | Rating & Trust | Two-way rating, tags (polite/behaviour/safety), trust score, strike/ban rules | Async after trip |
 | Notification | Push (FCM), SMS fallback, in-app inbox | Async via Kafka |
+| Communication (part of Trip/Notify) | In-app chat (Socket.IO `booking:{id}`) + masked-number voice calls via telephony provider — real phone numbers never exposed | Sync WS + provider bridge |
 | Admin/Risk | Rate-card & commission config, driver approval, disputes, fraud flags, analytics | Sync |
 | Route Intelligence | Ingests booked routes + driven GPS traces, builds canonical OD routes & segment graph, serves own distance/ETA estimates (provider fallback) | Async ingest, sync query |
 
@@ -135,7 +136,7 @@ Key rule: **city is the scaling unit.** One large city must never fall over beca
 
 - OTP auth, JWT + refresh rotation, device binding for drivers, role-based admin access.
 - Driver KYC verification (license, vehicle RC, permit where applicable), vehicle/driver activation only after approval.
-- Masked/no phone exchange in-app (chat via negotiation channel); trip share link + SOS button; driver/rider identity shown with ratings.
+- In-app communication only: chat + **masked/virtual-number phone calls** (call button dials via a telephony provider to the other party's real phone — numbers never exposed to either side); channels open at confirmation and close after trip + grace (LLD §7A); trip share link + SOS button; driver/rider identity shown with ratings.
 - PII minimization: precise rider location shared only with the assigned driver, expired after trip.
 - Payments via PCI-compliant gateway/UPI intent; **never store card data**. Double-entry ledger for money.
 

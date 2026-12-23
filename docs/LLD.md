@@ -42,6 +42,8 @@ erDiagram
 | `bookings` | id, rider_id, driver_id (nullable until assigned), vehicle_type requested, `pickup_lat/lng`, `pickup_label`, `pickup_landmark`, `pickup_note`, `dropoff_lat/lng`, `dropoff_label`, `dropoff_landmark`, `dropoff_note` (display snapshots both parties see identically), booked_distance_m, status, agreed_fare_paise (immutable once locked), fare_locked_at, rate_card_version, sfp_paise, source (`DIRECT`/`BROADCAST`), idempotency_key (unique) |
 | `negotiations` | id, booking_id, status, round_no, expires_at, current_offer_paise, offered_by |
 | `negotiation_messages` | negotiation_id, seq, actor, kind (`QUOTE`/`COUNTER`/`ACCEPT`/`REJECT`/`EXPIRE`), amount_paise, created_at |
+| `chat_messages` | id, booking_id, sender_id, kind (`TEXT`/`PRESET`/`SYSTEM`), body, seq, client_msg_id (unique per booking — idempotent send), created_at |
+| `call_sessions` | id, booking_id, caller_id, masked_number (leased from pool), provider_call_ref, status, started_at, ended_at — metadata only, **never stores either party's real number** |
 | `driver_pings` | driver_id, lat, lng, heading, speed, recorded_at (TTL-partitioned; hot copy in Redis) |
 | `payments` | booking_id, method (`UPI`/`CASH`/`WALLET`), gross_paise, commission_paise, driver_net_paise, status, gateway_ref |
 | `ledger_entries` | account (`DRIVER:<id>`/`PLATFORM`/`RIDER:<id>`), booking_id, debit/credit paise, balance_after, type |
@@ -81,6 +83,9 @@ Base: `/api/v1`, auth: `Authorization: Bearer <jwt>` (driver/rider role claim). 
 | `POST /bookings/{id}/update-pickup` `{pickup}` | Rider re-pins pickup before driver arrival: returns `fare_action` `UNCHANGED` (≤tolerance, driver re-routed) or `RELOCK_REQUIRED` (new band for both to accept) — §3 Start/End rule 4 |
 | `POST /bookings/{id}/pay` `{method}` | Settle (UPI intent or declare cash) |
 | `POST /bookings/{id}/ratings` | Rate counterpart (rider↔driver), tags |
+| `GET /bookings/{id}/messages`, `POST /bookings/{id}/messages` | In-app chat for the booking's two parties (REST for sync/history, WS `chat:message` for live delivery) |
+| `POST /bookings/{id}/call` | Start a masked-number phone call via the app: returns the leased masked number to dial (real numbers never exposed) |
+| `POST /bookings/{id}/report` `{target_id, reason}` | Report counterpart behaviour/abuse (chat, call, trip) → admin dispute queue |
 | WS `booking:{id}`, WS `geo:{geohash5}` | Negotiation events; nearby driver positions |
 
 Errors: `{code, message, retryable}` — e.g. `QUOTE_ABOVE_CAP`, `NEGOTIATION_EXPIRED`, `DRIVER_TAKEN`, `FARE_LOCKED`, `RATE_LIMITED`.
@@ -143,7 +148,7 @@ Rules:
 2. Amounts must be inside the band and monotonic (counter must move toward the other side).
 3. First `ACCEPT` locks **both driver and fare**: `booking.driver_id` set under a conditional update (`WHERE driver_id IS NULL`) — loser drivers get `DRIVER_TAKEN` — and `agreed_fare_paise` + `fare_locked_at` are written in the same transaction (see Price-Lock Guarantee above).
 4. Phoenix rule: on expiry either side may reopen **once** at the SFP (one-tap "book at ₹39").
-5. No contact details in free text (v1: no free chat at all — offers + preset reasons only: "Too far", "Fixed rate please"). This kills abuse and keeps bargaining fast.
+5. No contact details in free text during negotiation (offers + preset reasons only: "Too far", "Fixed rate please") — this kills abuse and keeps bargaining fast. Free-text chat and calls unlock after confirmation (§7A).
 6. Anti-spam: rider ≤ 5 open negotiations, driver ≤ 1 active negotiation per trip window; counters rate-limited (1 per 3 s).
 
 ## 5. Geo & Matching
@@ -171,6 +176,17 @@ Side exits: `CANCELLED_BY_RIDER`, `CANCELLED_BY_DRIVER`, `EXPIRED`. Cancellation
 - Gross = **locked agreed fare, exactly** — payment creation validates `amount == agreed_fare_paise` server-side; there is no tip/extra-charge field in v1, so the amount paid at drop can never exceed the amount agreed before start. Commission (configurable, start 10%, see feasibility doc) → `payments.commission_paise`; driver net credited to ledger immediately, payout batched daily to bank/UPI.
 - Cash trips: driver taps "cash collected`; platform still accrues commission debt settled against next UPI earnings / weekly payout deduction. This is the standard India-operator pattern and must be in the ledger from day 1.
 - **Double-entry invariant:** Σ debits = Σ credits per booking; nightly reconciliation job alerts on any imbalance.
+
+## 7A. In-App Communication (Chat + Masked Phone Calls)
+
+Both parties can talk **inside the app only**, over two channels:
+
+1. **Chat (`chat_messages`):** preset quick messages (one tap — "Reached pickup", "2 min away", "At the gate 🙋" equivalents in local language) plus free text. Sent live over Socket.IO room `booking:{id}` (`chat:message`, per-booking `seq`); persisted first, pushed second; reconnect re-syncs by `seq`. No attachments in v1.
+2. **Voice call via masked number (`call_sessions`):** tapping **Call** in either app dials a short-lived **virtual/masked number leased from a telephony provider pool** (e.g. Exotel/Twilio-class, India virtual numbers); the provider bridges the call to the other party's real phone. The call therefore rings both users' actual phones on the cellular network — no VoIP app, no mobile-data needed for the call leg — while **neither side ever sees the other's personal number**, and the API never returns real numbers. One masked number is leased per booking at `CONFIRMED` (cached in both apps, so the button still works if data drops mid-wait) and released at trip end + grace.
+
+**Access window (both channels):** opens at `CONFIRMED`, active through `IN_PROGRESS`, plus a 15-minute grace after `COMPLETED` (lost items, receipt questions), then closes — chat becomes read-only history for the two parties, masked number is recycled. During `NEGOTIATING` only the §4 preset offers exist (no free chat, no calls) to prevent number-sharing/spam before a trip is real.
+
+**Safety & abuse:** report/block from any chat or trip screen → admin dispute queue with the booking's message/call metadata attached (call *metadata* only — calls are not recorded by default); server-side rate limits on messages/calls per booking; suspected personal-number sharing in chat text is flagged for moderation. Provider cost is platform-borne in v1 (safety feature, like OTP), monitored per booking in the HLD §11 dashboards.
 
 ## 8. Rating & Trust
 

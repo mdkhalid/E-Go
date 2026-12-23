@@ -28,6 +28,7 @@
 | Maps (initially) | Geo provider SDK for map tiles, geocoding, route distance/duration | Don't build maps; progressively replaced by own Route Intelligence + OSM (§8) |
 | Payments | **Razorpay** (UPI intent/collect, mandates later if needed) | India-first, PCI handled by provider; never store card data |
 | Push/SMS | Expo Notifications (FCM/APNs) + SMS provider fallback for OTP | One API for both platforms |
+| Voice calls | **Masked/virtual numbers** via telephony provider (Exotel/Twilio-class, India numbers) — Call button in-app bridges to the other party's real phone; personal numbers never exposed (LLD §7A) | Cellular call leg (works with weak data); platform-borne cost in v1 |
 | Auth | Phone OTP → JWT access + rotating refresh tokens, role claims (rider/driver/admin) | NestJS guards; device binding for drivers |
 | Monorepo | **npm workspaces + Turborepo** | Shared types/schemas between apps and API; cached CI builds. npm chosen over pnpm — team confidence and fewer hoisting surprises with Expo/React Native deps (ADR-7) |
 | Testing | Vitest/Jest (unit), supertest-style API integration, **Maestro** (mobile E2E), Playwright (admin) | Fast TS-native test stack |
@@ -166,6 +167,7 @@ Daily checks: `npm run lint && npm run typecheck && npm test`. API contract chan
 | ADR-5 | Geo provider: must permit our route-result caching use; else retain only allowed facts + rely on driven traces/OSM | **Open — legal/terms check is a launch gate** |
 | ADR-6 | Razorpay for UPI payments; cash trips settled via ledger (LLD §7) | Accepted pending account/KYC setup |
 | ADR-7 | Package manager: **npm workspaces** (pinned via `packageManager` in root `package.json`, `package-lock.json` committed) over pnpm | Accepted — team confidence with npm; pnpm's install-speed/disk gains are marginal at pilot scale and its strict (non-hoisted) deps can friction with Expo/React Native packages. Revisit only if install time/CI cost becomes a measured problem |
+| ADR-8 | Rider↔driver voice via **masked virtual numbers** (telephony provider), not direct dialer links and not in-app VoIP | Accepted — direct `tel:` would expose personal numbers; VoIP apps fail on weak data/low-end phones. Masked bridging rings both real phones on cellular, hides numbers, works offline-data-wise (number leased at confirmation) |
 
 ## 13. Implementation Roadmap (next steps)
 

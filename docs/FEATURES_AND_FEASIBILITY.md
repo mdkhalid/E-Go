@@ -18,6 +18,7 @@
 - Direct-book a visible driver or broadcast request
 - Bargain (pre-trip only): accept / counter / reject with presets, timer, round indicator. On accept, the fare shown becomes the locked fare. **Both phones show the identical booking summary before acceptance — pickup label + landmark + note → drop label + landmark, distance, and fare — so there is no "I thought pickup was the other corner" confusion.**
 - **Easy live tracking of the commute:** one plain-language status line always visible — *Finding driver → Driver arriving (ETA x min) → On trip → Reached* — with driver/vehicle/photo, live map movement, locked fare, one-tap share-trip and SOS. No menus to hunt through mid-trip. Pickup point freezes at confirmation as the meeting point (movable only via UpdatePickup before driver arrival, LLD §3; only the governed destination-change flow can alter the drop end).
+- **Talk to the driver inside the app:** in-app chat (preset quick messages + free text) and a **Call button that places a normal phone call through the app using masked/virtual numbers** — both phones ring on the cellular network (works even with weak data), but neither side ever sees the other's personal number. Communication opens once a booking is confirmed, stays through the trip (+ short grace for lost items), then closes; report/block available throughout.
 - Pay exactly the locked fare by UPI or cash — no increase at trip end for traffic, waiting, delay or route taken; receipt; rate driver
 - **Trip history:** "My trips" list (date, route, vehicle, fare paid, payment method, driver rating) with month filter/search; tap any trip for its route map, receipt (share/download), and **"book again"** (same pickup→drop prefilled, fresh fare estimate); frequent routes surface as one-tap suggestions on the home screen.
 
@@ -27,6 +28,7 @@
 - Accept/counter/reject offers; incoming-request sound + vibration (hands-free safe). The offer card shows clear pickup (label + landmark + rider's meeting note) and drop points *before* the driver accepts — no surprises after arrival.
 - Trip flow with start PIN, one-tap navigation straight to the pickup pin (arrival detected within ~100 m), end trip at the drop pin. Locked fare shown read-only — no fare editing after confirmation, and no extra charges can be added at drop
 - **Easy commute tracking while driving:** incoming offer is a full-screen card (pickup, drop, locked-band fare, big Accept/Reject); during the trip the same plain status flow (To pickup → Rider boarded → On trip → Reached) with one-tap navigation — no texting or menu-diving while moving.
+- **Talk to the rider inside the app:** same chat + masked-number **Call button** as the rider side (call rings the rider's phone; personal numbers never shown to either side). Preset replies ("Reached pickup", "2 min away", "Please come to the gate") are one tap while moving; free text/voice calls only when safely stopped.
 - Earnings screen: today/week, cash commission due, payout status; rate rider
 - **Trip & earnings history:** chronological trip list (date, route, gross fare, commission, net earned, payment mode) with day/week/month filter and totals; tap a trip for route, rider rating received, and payout status; weekly summary (trips, hours online, net earned); export/share statement for records or loans.
 
@@ -106,7 +108,7 @@ Net to driver                       ≈ ₹1,437/day, with zero stand-waiting de
 | Regulatory (permits, aggregator rules) | High | Legal check per state before onboarding; if needed, operate as tech provider to stands/fleets in v1 |
 | Provider terms forbid storing its routes / price hikes | Medium | Verify chosen provider's storage/derivative-use terms at selection; own the driven-trace dataset + OSM path (LLD §10) so lock-in decays by design |
 | Noisy/sparse GPS undermines own estimates | Medium | Accuracy/teleport filtering, medians over ≥20 samples, promotion only when own-vs-actual error ≥ provider's; provider fallback always available |
-| Safety incident | High | KYC, trip share, SOS, masked presets-only chat, rapid suspend + police-assist SOP |
+| Safety incident | High | KYC, trip share, SOS, in-app-only chat + masked-number calls (no personal numbers exposed, channels close after trip), report/block, rapid suspend + police-assist SOP |
 
 ## 6. Go-to-Market (Pilot)
 
