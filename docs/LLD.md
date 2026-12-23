@@ -48,6 +48,7 @@ erDiagram
 | `payments` | booking_id, method (`UPI`/`CASH`/`WALLET`), gross_paise (= locked total), fare_component_paise, rider_fee_paise, commission_paise, driver_net_paise, status, gateway_ref |
 | `ledger_entries` | account (`DRIVER:<id>`/`PLATFORM`/`RIDER:<id>`), booking_id, debit/credit paise, balance_after, type |
 | `ratings` | booking_id, rater_id, ratee_id, role, stars (1–5), tags[], comment |
+| `finance_assumptions` | city_id (unique), simulator inputs: avg_fare_paise, rider_fee_paise, commission_pct, routing/call/payment/infra per-trip paise, `fixed_costs` jsonb {team, infra, tools, office_travel, legal, telecom, insurance, growth, contingency_pct}, target_profit_paise, updated_by, updated_at (admin-only, audit-logged; values live in DB, never in code/repo) |
 | `route_snapshots` | booking_id, provider, booked_polyline, booked_distance_m, booked_duration_s, captured_at (retention per provider terms — see §10) |
 | `trip_trace_points` | booking_id, driver_id, seq, lat, lng, recorded_at, speed_mps, accuracy_m, heading — partitioned by day (our own driven-route asset) |
 | `canonical_routes` | origin_geohash6, dest_geohash6, vehicle_type, sample_count, median_distance_m, median_duration_s, distance_stddev_pct, canonical_polyline, confidence, first_seen_at, last_seen_at |
@@ -86,6 +87,9 @@ Base: `/api/v1`, auth: `Authorization: Bearer <jwt>` (driver/rider role claim). 
 | `GET /bookings/{id}/messages`, `POST /bookings/{id}/messages` | In-app chat for the booking's two parties (REST for sync/history, WS `chat:message` for live delivery) |
 | `POST /bookings/{id}/call` | Start a masked-number phone call via the app: returns the leased masked number to dial (real numbers never exposed) |
 | `POST /bookings/{id}/report` `{target_id, reason}` | Report counterpart behaviour/abuse (chat, call, trip) → admin dispute queue |
+| `GET /admin/finance/dashboard?city_id=&month=` | Finance Tracker: actuals aggregated from `payments`/ledger (rides, GMV, fees+commission revenue) + stored assumptions → monthly cost split, contribution/trip, net profit, break-even rides/day, rides-needed-for-target, §4A gate status (admin only) |
+| `PUT /admin/finance/assumptions` | Update tracker assumptions for a city (admin only, audit-logged) |
+| `POST /admin/finance/simulate` | Stateless what-if: overrides (rides/day, avg fare, fee, commission, costs) → projected P&L; nothing persisted unless separately saved via assumptions |
 | WS `booking:{id}`, WS `geo:{geohash5}` | Negotiation events; nearby driver positions |
 
 Errors: `{code, message, retryable}` — e.g. `QUOTE_ABOVE_CAP`, `NEGOTIATION_EXPIRED`, `DRIVER_TAKEN`, `FARE_LOCKED`, `RATE_LIMITED`.

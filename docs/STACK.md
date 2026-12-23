@@ -18,7 +18,7 @@
 |---|---|---|
 | Rider app | **Expo (React Native + TypeScript)**, Android + iOS from one codebase | JS/TS skills; one codebase, two stores; OTA JS updates |
 | Driver app | Same Expo codebase family (separate app/build), heavier location use | Shared components/packages with rider app; background-location handled specially (§3) |
-| Admin panel | **Next.js (React + TS)** web app | Rate cards, driver approvals, live ops map, disputes |
+| Admin panel | **Next.js (React + TS)** web app | Rate cards, driver approvals, live ops map, disputes, **Finance Tracker dashboard** (live P&L + cost assumptions + what-if simulator; figures stored in DB via admin APIs, never hardcoded — LLD §2) |
 | API server | **Node.js LTS + NestJS (TypeScript)** modular monolith | Modules map 1:1 to LLD services; guards/validation/DI built in |
 | API style | REST (OpenAPI) + WebSocket (Socket.IO) for live geo/bargain events | Simple, debuggable; WS only where real-time is needed |
 | Primary DB | **PostgreSQL + PostGIS** via Prisma (or Drizzle — pick one at scaffold; see §12 ADR-2) | Relational money ledger + geospatial queries in one store |
@@ -77,6 +77,20 @@ Modules (1:1 with LLD §9): `identity`, `geo`, `pricing`, `negotiation`, `trip`,
 | Redis | Presence/GEO, pub/sub, locks, sessions, **application cache**, BullMQ queues (§6) | Segmentation rules in §6.4; disposable for cache/presence, durable config for queues |
 | Kafka | Domain events (`trip.*`, `payment.*`, `trip.trace`, `notify.*`) | Partition key `city_id`; retention days, replayable for workers |
 | Object storage | KYC/RC/license images | Private bucket, signed URLs, admin/driver-scoped access |
+
+## 5A. Infrastructure Scaling & Cost
+
+System cost grows mainly in **steps** (new replica/cluster tier), not linearly per ride — stateless app nodes scale horizontally, and caching/own-route estimates keep the per-trip provider bill falling as volume rises. _(Monthly cost figures are maintained in the local-only cost model — never committed to this repo.)_
+
+| Rides/day | Shape |
+|---|---|
+| Pilot (hundreds) | 1–2 app nodes, single Postgres, single Redis, single Kafka/Redpanda, daily backups |
+| ~1,000 | 2 app nodes behind LB, Postgres + backup/PITR, Redis split (presence/cache/queue), 3-broker Kafka |
+| ~2,000 | App autoscaling, Postgres read replica (history/analytics offloaded), Redis cache split/cluster, trace partitioning + object-storage archive |
+| ~5,000 | Geo service extracted, Redis cluster by geohash/city, Kafka scaled, route-intelligence workers independent |
+| ~10,000 | City-sharded data tier (HLD §8), per-city caches/queues |
+
+Scale triggers (measured, not guessed): p95 API latency, Redis evictions/memory, Postgres CPU/connections, Kafka consumer lag, WebSocket fan-out cost. The **geo provider bill is the scaling risk to manage** — uncached routing estimates at high volume would cost more than all infra combined; own OD medians + estimate caching (§6, LLD §10) are what keep the per-trip cost flat as users grow. Database/trace storage is the other grower: raw GPS points are day-partitioned and archived to object storage, aggregates retained permanently (LLD §10).
 
 ## 6. Caching Architecture
 

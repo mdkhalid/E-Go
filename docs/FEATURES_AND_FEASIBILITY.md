@@ -40,6 +40,7 @@
 - City rate-card & commission editor (versioned), driver approval queue
 - Live ops map, dispute tool (view negotiation transcript + trip track), suspend driver
 - Basic analytics: requests, acceptance, bargain rounds, GMV, commission, cancellations
+- **Finance Tracker (admin-only, P0):** a dashboard inside the app so owners always *see* the numbers instead of recalculating — live actuals from payments/ledger (rides, GMV, rider fees + commissions collected, net profit) next to editable cost assumptions (team salaries by role, infra tier, office/legal/telecom/insurance, growth spend, contingency %, per-trip variable costs) computing monthly all-in cost, contribution/trip, break-even rides/day, and rides needed for a target profit. Includes a what-if simulator (rides/day, avg fare, fee/commission sliders — never saved unless applied), per-city P&L vs the §4A hiring gates (fixed ≤70% trailing contribution; hire only at ≥1.3× coverage), and CSV export. **All figures are entered/stored in the app's database — no financial numbers are hardcoded in code or committed to the repo.**
 
 ### P1 — After first-city stability
 Favourite drivers/stands, recurring trips (school/office), scheduled pickup, multi-language UI, in-app preset chat, driver wallet + instant payout, referral credits, demand heatmap for drivers, stand-mode (queue position at a stand).

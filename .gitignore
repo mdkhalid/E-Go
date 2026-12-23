@@ -1,3 +1,7 @@
+# ===== Local-only business/financial models (never commit) =====
+local/
+*.local.md
+
 # ===== Secrets & environment =====
 .env
 .env.*
