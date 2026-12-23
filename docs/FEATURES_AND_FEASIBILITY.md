@@ -11,19 +11,20 @@
 
 **Rider app**
 - OTP login; pickup/drop pins with saved places (Home, Stand, Market, Station)
+- **Clear start & end points (easy for both):** set pickup and drop by search, saved/recent place, or map pin (drag to adjust); the app auto-fills a readable address + nearest landmark/stand name from the pin and lets the rider confirm/edit the label (e.g. "Main gate, fruit-stall corner") plus an optional one-line meeting note (preset chips + free text). A confirm screen shows both pins on the map with the route line so mistakes are obvious *before* booking — changing either pin simply re-estimates.
 - Map of nearby available drivers (vehicle type, rating, ETA, "updated Xs ago")
 - Fare card before booking: SFP, band, full breakdown per vehicle type, with the promise **"Fixed fare ₹X — same at drop, whatever the traffic"**
 - Direct-book a visible driver or broadcast request
-- Bargain (pre-trip only): accept / counter / reject with presets, timer, round indicator. On accept, the fare shown becomes the locked fare
-- **Easy live tracking of the commute:** one plain-language status line always visible — *Finding driver → Driver arriving (ETA x min) → On trip → Reached* — with driver/vehicle/photo, live map movement, locked fare, one-tap share-trip and SOS. No menus to hunt through mid-trip.
+- Bargain (pre-trip only): accept / counter / reject with presets, timer, round indicator. On accept, the fare shown becomes the locked fare. **Both phones show the identical booking summary before acceptance — pickup label + landmark + note → drop label + landmark, distance, and fare — so there is no "I thought pickup was the other corner" confusion.**
+- **Easy live tracking of the commute:** one plain-language status line always visible — *Finding driver → Driver arriving (ETA x min) → On trip → Reached* — with driver/vehicle/photo, live map movement, locked fare, one-tap share-trip and SOS. No menus to hunt through mid-trip. Pickup point is fixed at confirmation (only the governed destination-change flow can alter the drop end).
 - Pay exactly the locked fare by UPI or cash — no increase at trip end for traffic, waiting, delay or route taken; receipt; rate driver
 - **Trip history:** "My trips" list (date, route, vehicle, fare paid, payment method, driver rating) with month filter/search; tap any trip for its route map, receipt (share/download), and **"book again"** (same pickup→drop prefilled, fresh fare estimate); frequent routes surface as one-tap suggestions on the home screen.
 
 **Driver app**
 - KYC + vehicle onboarding (admin-approved, per the easy-onboarding flow above), go ON/OFF duty
 - One-tap quote inside the allowed band (slider clamped to band, cap explained)
-- Accept/counter/reject offers; incoming-request sound + vibration (hands-free safe)
-- Trip flow with start PIN, navigation deep-link, end trip. Locked fare shown read-only — no fare editing after confirmation, and no extra charges can be added at drop
+- Accept/counter/reject offers; incoming-request sound + vibration (hands-free safe). The offer card shows clear pickup (label + landmark + rider's meeting note) and drop points *before* the driver accepts — no surprises after arrival.
+- Trip flow with start PIN, one-tap navigation straight to the pickup pin (arrival detected within ~100 m), end trip at the drop pin. Locked fare shown read-only — no fare editing after confirmation, and no extra charges can be added at drop
 - **Easy commute tracking while driving:** incoming offer is a full-screen card (pickup, drop, locked-band fare, big Accept/Reject); during the trip the same plain status flow (To pickup → Rider boarded → On trip → Reached) with one-tap navigation — no texting or menu-diving while moving.
 - Earnings screen: today/week, cash commission due, payout status; rate rider
 - **Trip & earnings history:** chronological trip list (date, route, gross fare, commission, net earned, payment mode) with day/week/month filter and totals; tap a trip for route, rider rating received, and payout status; weekly summary (trips, hours online, net earned); export/share statement for records or loans.

@@ -39,7 +39,7 @@ erDiagram
 | `drivers` | user_id, city_id, vehicle_type, kyc_status, approval_status, is_online, rating_avg, trust_score, payout_account_ref |
 | `vehicles` | driver_id, reg_no (unique), type (`E_RICKSHAW`/`AUTO`/`BIKE`), model, permit_no, is_active |
 | `rate_cards` | city_id, vehicle_type, base/per-km/min-fare, band_low_pct, band_high_pct, effective_from, version |
-| `bookings` | id, rider_id, driver_id (nullable until assigned), vehicle_type requested, pickup/dropoff (lat,lng,address,label), booked_distance_m, status, agreed_fare_paise (immutable once locked), fare_locked_at, rate_card_version, sfp_paise, source (`DIRECT`/`BROADCAST`), idempotency_key (unique) |
+| `bookings` | id, rider_id, driver_id (nullable until assigned), vehicle_type requested, `pickup_lat/lng`, `pickup_label`, `pickup_landmark`, `pickup_note`, `dropoff_lat/lng`, `dropoff_label`, `dropoff_landmark`, `dropoff_note` (display snapshots both parties see identically), booked_distance_m, status, agreed_fare_paise (immutable once locked), fare_locked_at, rate_card_version, sfp_paise, source (`DIRECT`/`BROADCAST`), idempotency_key (unique) |
 | `negotiations` | id, booking_id, status, round_no, expires_at, current_offer_paise, offered_by |
 | `negotiation_messages` | negotiation_id, seq, actor, kind (`QUOTE`/`COUNTER`/`ACCEPT`/`REJECT`/`EXPIRE`), amount_paise, created_at |
 | `driver_pings` | driver_id, lat, lng, heading, speed, recorded_at (TTL-partitioned; hot copy in Redis) |
@@ -110,6 +110,12 @@ Rules:
 - Rider counter-offers below `band.low` are rejected (protects driver dignity/income).
 - Every estimate returns a **breakdown** ("₹15 base + ₹8 × 3 km = ₹39") so both sides see *why*.
 - Rate-card changes are versioned and effective-dated; a booking pins the version used.
+
+### Start/End Point Clarity (booking rule)
+
+1. A booking can only be created (and an offer accepted) when **both** points are fully resolved: `lat/lng` + human-readable `label` + `landmark` (nearest stand/POI/street from reverse geocode, rider-editable) + optional `note` (meeting instructions). The server stores these display snapshots on the booking — both phones render the identical summary from them, unaffected by later geocoder/provider changes.
+2. Before confirmation the rider may move either pin; each move re-runs the estimate (new distance/SFP/band). At `CONFIRMED`, pickup **and** drop become immutable together with the fare — the only later change is the governed destination-change re-lock (§3 rule 4), which updates dropoff + fare atomically.
+3. Drivers receive pickup label/landmark/note on the offer card *before* accepting, and navigate to the exact pickup pin; `DRIVER_ARRIVED` is only offered when the driver's live ping is within ~100 m of the pickup point (advisory check, overridable with rider PIN start).
 
 ### Price-Lock Guarantee (core product rule)
 
