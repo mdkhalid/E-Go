@@ -78,6 +78,7 @@ Base: `/api/v1`, auth: `Authorization: Bearer <jwt>` (driver/rider role claim). 
 | `GET /negotiations/{id}` | Re-sync state (seq-based) |
 | `POST /bookings/{id}/start` `{pin}` / `/complete` / `/cancel` | Trip lifecycle |
 | `POST /bookings/{id}/change-destination` `{dropoff}` | Mid-trip destination change: returns new estimate; trip continues only after both sides accept the new locked total (else original destination & fare stand) |
+| `POST /bookings/{id}/update-pickup` `{pickup}` | Rider re-pins pickup before driver arrival: returns `fare_action` `UNCHANGED` (≤tolerance, driver re-routed) or `RELOCK_REQUIRED` (new band for both to accept) — §3 Start/End rule 4 |
 | `POST /bookings/{id}/pay` `{method}` | Settle (UPI intent or declare cash) |
 | `POST /bookings/{id}/ratings` | Rate counterpart (rider↔driver), tags |
 | WS `booking:{id}`, WS `geo:{geohash5}` | Negotiation events; nearby driver positions |
@@ -114,15 +115,20 @@ Rules:
 ### Start/End Point Clarity (booking rule)
 
 1. A booking can only be created (and an offer accepted) when **both** points are fully resolved: `lat/lng` + human-readable `label` + `landmark` (nearest stand/POI/street from reverse geocode, rider-editable) + optional `note` (meeting instructions). The server stores these display snapshots on the booking — both phones render the identical summary from them, unaffected by later geocoder/provider changes.
-2. Before confirmation the rider may move either pin; each move re-runs the estimate (new distance/SFP/band). At `CONFIRMED`, pickup **and** drop become immutable together with the fare — the only later change is the governed destination-change re-lock (§3 rule 4), which updates dropoff + fare atomically.
+2. Before confirmation the rider may move either pin freely; each move re-runs the estimate (new distance/SFP/band). At `CONFIRMED`, drop becomes immutable together with the fare, and pickup freezes as the meeting point — subject only to the governed UpdatePickup flow (rule 4) and the destination-change re-lock (Price-Lock rule 4).
 3. Drivers receive pickup label/landmark/note on the offer card *before* accepting, and navigate to the exact pickup pin; `DRIVER_ARRIVED` is only offered when the driver's live ping is within ~100 m of the pickup point (advisory check, overridable with rider PIN start).
+4. **Pickup follows the rider (`POST /bookings/{id}/update-pickup`):** pickup defaults to the rider's current location at booking time (a snapshot — it never silently tracks the rider thereafter). Before `DRIVER_ARRIVED` the rider may re-pin pickup (e.g. stepped out to the main road): the server computes the new pickup→drop distance and returns `fare_action`:
+   - `UNCHANGED` — move ≤ city tolerance (default 300 m, `config:city`): driver is pushed the new pin/navigation target; locked fare stands (rider moving closer never reduces it either — agreed is agreed).
+   - `RELOCK_REQUIRED` — move beyond tolerance: new SFP/band is shown to **both**; driver must accept the new total before proceeding to the new point. If the driver declines, the original pickup (and fare) stand, or either side may cancel free (driver has not arrived yet; no strike either way).
+   After `DRIVER_ARRIVED` pickup is fully locked — the rider goes to the pin (app shows walking guidance + distance-to-pickup), assisted by preset status chips ("Inside — coming out", "At the gate") pushed to the driver. Weak-GPS pickups (accuracy > 65 m) must be confirmed on the snapped road/meeting point with landmark, never stored raw-indoor.
+5. **Rider location sharing is scoped:** after `CONFIRMED` and until trip start, the rider app may stream its position to the *assigned driver only* (to ease the meet-up); sharing stops at `IN_PROGRESS`, and no rider trace is persisted into route data (§10 traces are driver-side).
 
 ### Price-Lock Guarantee (core product rule)
 
 1. Bargaining happens **only before the trip starts**. The moment an offer is accepted, the server writes `agreed_fare_paise`, `fare_locked_at`, the booked distance and the rate-card version onto the booking — and that fare becomes **immutable**.
 2. The payable fare = locked fare, always. Traffic delays, waiting, slower-than-expected travel, or the driver taking a longer route **never** change it. There are no end-of-trip "extra charges" — if a toll/parking is genuinely unavoidable it must be disclosed and included in the total *before* start, or the platform/driver absorbs it.
 3. Enforcement is in the server, not by goodwill: (a) no API accepts a fare edit once status ≥ `CONFIRMED` (`FARE_LOCKED` error); (b) payment creation rejects any amount ≠ `agreed_fare_paise`; (c) driver app simply has no fare field after confirmation — it shows the locked fare read-only.
-4. **Sole exception — mid-trip destination change:** trip is paused, a new distance-based estimate is issued, and the ride continues only if *both* rider and driver accept the new total (new lock, recorded as a fare-change event on the booking). If either declines, the original destination and original locked fare stand.
+4. **Exceptions (both pre-agreed by both sides, recorded as fare-change events):** (a) *mid-trip destination change* — trip pauses, new estimate issued, ride continues only if both accept the new total; if either declines, original destination/fare stand. (b) *pre-arrival pickup move beyond tolerance* — Start/End rule 4 (`RELOCK_REQUIRED`); within tolerance the fare is untouched. No other path can alter a locked fare, and **once `IN_PROGRESS` begins the fare never changes except via (a)**.
 5. Consumer-facing promise on both apps pre-booking: *"Fixed fare ₹X — same at drop, whatever the traffic."*
 
 **Worked example:** 3 km e-rickshaw → SFP = 15 + 8×3 = **₹39** → band **₹33–₹47**. Driver quotes ₹47, rider counters ₹42, driver accepts → **₹42 locked before start**. The trip hits traffic, takes 25 minutes and 3.6 km instead — rider still pays ₹42 at drop. No argument, no increase.

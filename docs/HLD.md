@@ -81,7 +81,7 @@ Launch shape: **modular monolith** (one deployable, separate modules) with the b
 ## 5. Core Flows (HLD level)
 
 ### 5.1 See drivers & get a fare
-1. Rider sets pickup **and** drop points (search / saved place / map pin) and confirms the auto-filled address + landmark + optional meeting note for each — a map confirm screen with the route line makes wrong pins obvious before booking (LLD §3, Start/End Point Clarity).
+1. Rider sets pickup **and** drop points — pickup defaults to the rider's *current* location wherever they are sitting at booking time ("I'm here"), drop defaults to saved places/search; both are confirmed on a map screen with auto-filled address + landmark + optional meeting note and the route line, making wrong pins obvious (LLD §3, Start/End Point Clarity). The confirmed pickup is a frozen meeting-point snapshot (never silently tracking the rider); a governed UpdatePickup flow handles the rider moving before driver arrival.
 2. Geo returns available drivers within a radius (expands 500 m → 1 km → 2 km), with vehicle type, rating, ETA.
 3. Pricing returns SFP + band per vehicle type for pickup→drop distance (own Route Intelligence if confident, else provider; cached by geohash pair + distance bucket).
 
