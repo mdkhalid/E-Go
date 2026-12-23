@@ -81,21 +81,55 @@ Pure fixed price (Uber-style) feels rigid for local short trips where street pri
 Illustrative day (Tier-2/3 city, e-rickshaw, assumptions to validate locally):
 
 ```
-25 short trips × ₹75 avg fare        = ₹1,875 gross
-Platform commission @10% (launch)    = −₹188
+25 short trips × ₹76 fare component  = ₹1,900 gross (rider pays ~₹80 avg incl. ₹4 service fee)
+Driver commission @11% (see §4A)     = −₹209
 Battery/charging + maintenance/day   ≈ −₹250
-Net to driver                       ≈ ₹1,437/day, with zero stand-waiting dead time
+Net to driver                       ≈ ₹1,441/day, with zero stand-waiting dead time
 ```
 
 | Factor | Assessment |
 |---|---|
 | Value | Less idle time at stands, trips near home, no dependence on aah/dispatcher, transparent dues, better customers via ratings |
 | Income risk | Band low-end (0.85×SFP) could squeeze margin, and a locked distance-only fare means heavy-traffic trips earn the same slower — the driver absorbs delay risk. Mitigation: band floor pegged to realistic local rates, driver can always reject a counter, min. fare protects 1 km trips, per-km rate calibrated with a congestion buffer, and ETA/distance shown before the driver accepts so slow trips can be declined |
-| Commission sensitivity | Drivers churn above ~20% on low fares. Start 8–12% for 3–6 months, earn trust, then revisit. Cash-commission collection is the operational pain point — ledger + payout deduction (LLD §7) |
+| Commission sensitivity | Drivers churn above ~20% on low fares. Our 11% sits well below large-platform rates and is offset by utilisation (no stand-idle time); loyalty rebates to 9–10% are funded later from proven profits (§4A), never by below-cost launch pricing. Cash-commission collection is the operational pain point — ledger + payout deduction (LLD §7) |
 | Tech gap | Many e-rickshaw drivers: basic smartphone, battery anxiety. Mitigate: driver app < 30 MB, big buttons, voice prompts in local language, power-bank/stand-hub partnerships |
 | Regulation | E-rickshaw/auto permits and stand rules are city/state-specific in India. **Don't launch before confirming permit category and whether app-dispatch aggregation needs licence/registration locally.** This is the top legal risk |
 
 **Verdict: feasible** in a single dense locality first, *if* commission starts low and driver onboarding is assisted (stand camps, union partnership, first-week handholding).
+
+## 4A. Charging Model — Profitable From the First Trip (No Deficit, Benefits Later)
+
+**Decision: no below-cost launch pricing and no spending ahead of revenue.** Both sides pay a small, transparent share that is built into the locked fare from day 1; benefits (rebates/bonuses) are paid later, only out of proven profit.
+
+### The split (on the fare component, before the rider's fee)
+
+| Side | Charge | Avg on an ₹80 total ride* |
+|---|---|---|
+| Rider service fee | ₹3 (fare ≤₹60) · ₹4 (₹61–150) · ₹6 (>₹150), own receipt line, included in the locked total | ~₹3.80 |
+| Driver commission | **11%** of fare component from day 1, shown as "You earn ₹X" before accepting | ~₹8.40 |
+| **Platform revenue** | fee + commission = **~₹12.20/trip (~15%)** | |
+
+\* Average assumes ₹80 total paid: fare component ≈ ₹76.20. Both charges are minimal per side (≈₹4 rider, 11% driver — well below 20–30% large-platform norms) yet together they clear costs.
+
+### Per-trip contribution (why trip #1 is already profitable)
+
+| Per completed trip | Early (provider routing) | At scale (own route cache, §2A) |
+|---|---|---|
+| Platform revenue | ₹12.20 | ₹12.20 |
+| Variable costs (routing, masked calls, payments, infra, OTP/support handling) | −₹3.50 | −₹2.00 |
+| **Contribution** | **₹8.70/trip** | **₹10.20/trip** |
+
+Every completed trip contributes positively from day 1. There is **no 5% intro commission and no fee waiver that takes a trip below cost**; referral credits, if used, are a capped marketing line (≤10% of revenue) funded from contribution.
+
+### No-deficit operating rule (team is hired from profit, not hope)
+
+1. **Stage-0 launch (founder-led):** cash fixed costs capped at ~₹20k/month (pay-as-you-go infra, accounting/misc; driver onboarding paid as a *per-activated-driver success fee*, i.e. variable). Break-even ≈ **80 trips/day** at ₹8.70 contribution — a gate a single dense locality with one stand partnership can credibly pass; a city does not launch until signed driver supply + stand demand make that run-rate realistic.
+2. **Hiring gate:** a new fixed salary (support, field staff, developers) is approved only when trailing-month contribution ≥ **1.3× the new fixed-cost base** for 2 consecutive months. Example: hiring a ₹30k support exec requires ≈ ₹1.5L+ monthly contribution (~575 trips/day) first.
+3. **City P&L rule:** each city's monthly fixed budget ≤ 70% of its trailing-3-month average contribution. A city that misses its gate pauses expansion/hiring instead of accumulating deficit.
+
+### Benefits later — only from proven profit
+
+Once a city is profitable for 2 consecutive months with fixed-cost coverage ≥1.3×, **20% of net profit goes to a benefits pool**: driver commission rebates (11% → 10% → 9% loyalty tiers at 250/400+ trips/month), rider fee cashback credits, and driver bonuses (fuel/charging days, insurance top-ups). At scale, fixed costs dilute per trip, so these rebates do not endanger profitability — they are *funded by* it. The remaining profit retains a reserve first, then funds team/product growth.
 
 ## 5. Biggest Risks & Mitigations
 
@@ -122,7 +156,7 @@ Net to driver                       ≈ ₹1,437/day, with zero stand-waiting de
 | Phase | Scope |
 |---|---|
 | 0 (now) | This design; validate local rate cards, permits, stand partners, geo-provider terms for route storage |
-| 1 | P0 MVP, single locality pilot, cash+UPI, 10% commission; **route shadow-capture live from day 1** (provider routes + driven traces → own store) |
+| 1 | P0 MVP, single locality pilot, cash+UPI, profit-from-first-trip charging (§4A); **route shadow-capture live from day 1** (provider routes + driven traces → own store) |
 | 2 | P1 features; own OD estimator graduates high-confidence corridors off the provider; second locality; extract Geo service if load demands |
 | 3 | Multi-city rollout playbook (rate-card + permits per city), fleet/stand panel; self-hosted OSM routing on map-matched own traces, provider as fallback only |
 

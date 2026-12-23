@@ -45,7 +45,7 @@ erDiagram
 | `chat_messages` | id, booking_id, sender_id, kind (`TEXT`/`PRESET`/`SYSTEM`), body, seq, client_msg_id (unique per booking — idempotent send), created_at |
 | `call_sessions` | id, booking_id, caller_id, masked_number (leased from pool), provider_call_ref, status, started_at, ended_at — metadata only, **never stores either party's real number** |
 | `driver_pings` | driver_id, lat, lng, heading, speed, recorded_at (TTL-partitioned; hot copy in Redis) |
-| `payments` | booking_id, method (`UPI`/`CASH`/`WALLET`), gross_paise, commission_paise, driver_net_paise, status, gateway_ref |
+| `payments` | booking_id, method (`UPI`/`CASH`/`WALLET`), gross_paise (= locked total), fare_component_paise, rider_fee_paise, commission_paise, driver_net_paise, status, gateway_ref |
 | `ledger_entries` | account (`DRIVER:<id>`/`PLATFORM`/`RIDER:<id>`), booking_id, debit/credit paise, balance_after, type |
 | `ratings` | booking_id, rater_id, ratee_id, role, stars (1–5), tags[], comment |
 | `route_snapshots` | booking_id, provider, booked_polyline, booked_distance_m, booked_duration_s, captured_at (retention per provider terms — see §10) |
@@ -173,7 +173,7 @@ Side exits: `CANCELLED_BY_RIDER`, `CANCELLED_BY_DRIVER`, `EXPIRED`. Cancellation
 
 ## 7. Payments & Ledger
 
-- Gross = **locked agreed fare, exactly** — payment creation validates `amount == agreed_fare_paise` server-side; there is no tip/extra-charge field in v1, so the amount paid at drop can never exceed the amount agreed before start. Commission (configurable, start 10%, see feasibility doc) → `payments.commission_paise`; driver net credited to ledger immediately, payout batched daily to bank/UPI.
+- Gross = **locked agreed total, exactly** — payment creation validates `amount == agreed_fare_paise` server-side; there is no tip/extra-charge field in v1, so the amount paid at drop can never exceed the amount agreed before start. The locked total decomposes deterministically at lock time and is stored on the booking/payment: `rider_fee_paise` = slab on fare component (₹3 ≤₹60 · ₹4 ₹61–150 · ₹6 >₹150), `agreed_fare_paise = fare_component + rider_fee` (all-in total the rider pays), `commission_paise = round(11% × fare_component)`, `driver_net = fare_component − commission`. The driver offer card shows net ("You earn ₹X") *before* acceptance using the same decomposition. Rates are per-city config (`config:city:*`), versioned, changeable only between bookings — never mid-trip (profitability model: FEATURES §4A; loyalty rebates to 9–10% are funded from proven profit and applied as new config versions, never retroactively). Driver net credited to ledger immediately, payout batched daily to bank/UPI.
 - Cash trips: driver taps "cash collected`; platform still accrues commission debt settled against next UPI earnings / weekly payout deduction. This is the standard India-operator pattern and must be in the ledger from day 1.
 - **Double-entry invariant:** Σ debits = Σ credits per booking; nightly reconciliation job alerts on any imbalance.
 

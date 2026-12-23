@@ -16,6 +16,7 @@ Local commute app for e-rickshaws, small autos and bikes: see nearby drivers, a 
 1. **Price lock:** fare is agreed before the trip starts and never changes at trip end (distance-only pricing; no per-minute/waiting/surge).
 2. **Bounded bargaining:** pre-trip only, ≤3 rounds / ~60 s, inside the fair-price band; driver quotes capped by the band.
 3. **Own route data:** provider routes + driven GPS traces are captured into our own PostGIS store from day 1 and progressively replace provider estimates (LLD §10).
+4. **Profitable from the first trip:** small split charges (rider fee slabs + 11% driver commission) built into the locked fare; no below-cost launch pricing, team costs hired only from earned contribution, benefits/rebates funded later from proven profit (FEATURES §4A).
 
 ## Stack at a glance
 
