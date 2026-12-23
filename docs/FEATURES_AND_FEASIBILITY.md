@@ -82,17 +82,18 @@ Pure fixed price (Uber-style) feels rigid for local short trips where street pri
 Illustrative day (Tier-2/3 city, e-rickshaw, assumptions to validate locally):
 
 ```
-25 short trips × ₹76 fare component  = ₹1,900 gross (rider pays ~₹80 avg incl. ₹4 service fee)
-Driver commission @11% (see §4A)     = −₹209
-Battery/charging + maintenance/day   ≈ −₹250
-Net to driver                       ≈ ₹1,441/day, with zero stand-waiting dead time
+25 short trips × fare component      = gross (rider total = fare component + configured rider fee)
+minus driver commission at the city's configured rate (LLD §7, city_payment_configs)
+minus battery/charging + maintenance/day
+= net to driver, with zero stand-waiting dead time
 ```
+(Worked amounts live in the local cost model, not in code/repo.)
 
 | Factor | Assessment |
 |---|---|
 | Value | Less idle time at stands, trips near home, no dependence on aah/dispatcher, transparent dues, better customers via ratings |
 | Income risk | Band low-end (0.85×SFP) could squeeze margin, and a locked distance-only fare means heavy-traffic trips earn the same slower — the driver absorbs delay risk. Mitigation: band floor pegged to realistic local rates, driver can always reject a counter, min. fare protects 1 km trips, per-km rate calibrated with a congestion buffer, and ETA/distance shown before the driver accepts so slow trips can be declined |
-| Commission sensitivity | Drivers churn above ~20% on low fares. Our 11% sits well below large-platform rates and is offset by utilisation (no stand-idle time); loyalty rebates to 9–10% are funded later from proven profits (§4A), never by below-cost launch pricing. Cash-commission collection is the operational pain point — ledger + payout deduction (LLD §7) |
+| Commission sensitivity | Drivers churn at high commission levels on low fares. The configured rate (city_payment_configs, LLD §7) is set well below large-platform norms and offset by utilisation (no stand-idle time); loyalty rebates are funded later from proven profits (§4A), never by below-cost launch pricing. Cash-commission collection is the operational pain point — ledger + payout deduction (LLD §7) |
 | Tech gap | Many e-rickshaw drivers: basic smartphone, battery anxiety. Mitigate: driver app < 30 MB, big buttons, voice prompts in local language, power-bank/stand-hub partnerships |
 | Regulation | E-rickshaw/auto permits and stand rules are city/state-specific in India. **Don't launch before confirming permit category and whether app-dispatch aggregation needs licence/registration locally.** This is the top legal risk |
 
@@ -102,35 +103,31 @@ Net to driver                       ≈ ₹1,441/day, with zero stand-waiting de
 
 **Decision: no below-cost launch pricing and no spending ahead of revenue.** Both sides pay a small, transparent share that is built into the locked fare from day 1; benefits (rebates/bonuses) are paid later, only out of proven profit.
 
-### The split (on the fare component, before the rider's fee)
+### The split — fully configurable, never hardcoded
 
-| Side | Charge | Avg on an ₹80 total ride* |
-|---|---|---|
-| Rider service fee | ₹3 (fare ≤₹60) · ₹4 (₹61–150) · ₹6 (>₹150), own receipt line, included in the locked total | ~₹3.80 |
-| Driver commission | **11%** of fare component from day 1, shown as "You earn ₹X" before accepting | ~₹8.40 |
-| **Platform revenue** | fee + commission = **~₹12.20/trip (~15%)** | |
+All charging rates live in **`city_payment_configs`** (LLD §1/§7), published by an admin per city as versioned, effective-dated config. **No fee or commission value appears in code** — services read the booking's pinned config version, and a missing config fails booking creation rather than falling back to a baked-in rate. Validation bounds only (non-negative fees, ascending slabs, sane percentage ceiling) live in code.
 
-\* Average assumes ₹80 total paid: fare component ≈ ₹76.20. Both charges are minimal per side (≈₹4 rider, 11% driver — well below 20–30% large-platform norms) yet together they clear costs.
+| Side | Charge (all values from config) |
+|---|---|
+| Rider service fee | Slabbed by fare component (`rider_fee_slabs`), own receipt line, included in the locked total |
+| Driver commission | `commission_pct` of fare component (loyalty tiers in the same config), shown as "You earn ₹X" before accepting |
+| Platform revenue | rider fee + commission — sized (in the local cost model) to clear variable costs plus a positive contribution on every trip |
+
+Initial values are seeded into the database for a launch city from the **local-only cost model** (kept outside this repo) — changing them later is an admin config publish, not a code change or redeploy. The Finance Tracker (§1 admin) warns before a config publish that would take contribution per trip below zero.
 
 ### Per-trip contribution (why trip #1 is already profitable)
 
-| Per completed trip | Early (provider routing) | At scale (own route cache, §2A) |
-|---|---|---|
-| Platform revenue | ₹12.20 | ₹12.20 |
-| Variable costs (routing, masked calls, payments, infra, OTP/support handling) | −₹3.50 | −₹2.00 |
-| **Contribution** | **₹8.70/trip** | **₹10.20/trip** |
-
-Every completed trip contributes positively from day 1. There is **no 5% intro commission and no fee waiver that takes a trip below cost**; referral credits, if used, are a capped marketing line (≤10% of revenue) funded from contribution.
+Revenue/trip (fee + commission at configured rates) minus variable costs (routing, masked calls, payments, infra, OTP/support handling) is **positive by construction**: the launch config is chosen so contribution > 0 even before own-route caching (§2A) brings routing costs down. Exact per-trip figures live in the local cost model and the in-app Finance Tracker, not in this repo. There is **no below-cost intro commission and no fee waiver that takes a trip below cost**; referral credits, if used, are a capped marketing line funded from contribution.
 
 ### No-deficit operating rule (team is hired from profit, not hope)
 
-1. **Stage-0 launch (founder-led):** cash fixed costs capped at ~₹20k/month (pay-as-you-go infra, accounting/misc; driver onboarding paid as a *per-activated-driver success fee*, i.e. variable). Break-even ≈ **80 trips/day** at ₹8.70 contribution — a gate a single dense locality with one stand partnership can credibly pass; a city does not launch until signed driver supply + stand demand make that run-rate realistic.
-2. **Hiring gate:** a new fixed salary (support, field staff, developers) is approved only when trailing-month contribution ≥ **1.3× the new fixed-cost base** for 2 consecutive months. Example: hiring a ₹30k support exec requires ≈ ₹1.5L+ monthly contribution (~575 trips/day) first.
+1. **Stage-0 launch (founder-led):** cash fixed costs capped at pay-as-you-go infra + accounting/misc levels (driver onboarding paid as a *per-activated-driver success fee*, i.e. variable) — break-even rides/day computed live in the Finance Tracker. A city does not launch until signed driver supply + stand demand make that run-rate realistic.
+2. **Hiring gate:** a new fixed salary (support, field staff, developers) is approved only when trailing-month contribution ≥ **1.3× the new fixed-cost base** for 2 consecutive months (checked in the Finance Tracker before any hire).
 3. **City P&L rule:** each city's monthly fixed budget ≤ 70% of its trailing-3-month average contribution. A city that misses its gate pauses expansion/hiring instead of accumulating deficit.
 
 ### Benefits later — only from proven profit
 
-Once a city is profitable for 2 consecutive months with fixed-cost coverage ≥1.3×, **20% of net profit goes to a benefits pool**: driver commission rebates (11% → 10% → 9% loyalty tiers at 250/400+ trips/month), rider fee cashback credits, and driver bonuses (fuel/charging days, insurance top-ups). At scale, fixed costs dilute per trip, so these rebates do not endanger profitability — they are *funded by* it. The remaining profit retains a reserve first, then funds team/product growth.
+Once a city is profitable for 2 consecutive months with fixed-cost coverage ≥1.3×, a configured share of net profit goes to a benefits pool: driver commission rebates (loyalty tiers defined in `city_payment_configs` — trip thresholds and rates are config values, not code), rider fee cashback credits, and driver bonuses (fuel/charging days, insurance top-ups). At scale, fixed costs dilute per trip, so these rebates do not endanger profitability — they are *funded by* it. The remaining profit retains a reserve first, then funds team/product growth.
 
 ### Income milestones (founder target: ₹4 lakh/month net)
 
@@ -149,7 +146,7 @@ Rough timeline if pilot gates are met: ₹1–2L/month by month 4–8; ₹4L/mon
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| Chicken-and-egg (no drivers → no riders) | High | Launch one locality; seed 50–100 drivers at 2–3 stands; guaranteed-earnings floor for first 2 weeks; zero/lower commission briefly |
+| Chicken-and-egg (no drivers → no riders) | High | Launch one locality; seed drivers at 2–3 stands; time-boxed guaranteed-earnings floor funded as a capped launch budget (never by below-cost commission config — §4A) |
 | Bargaining slows booking / feels like haggling app | High | One-tap accept-SFP default, 60 s cap, preset counters, analytics alert if median bargain > 2 rounds |
 | Driver multi-apps / goes offline after seeing rider | Medium | Direct-book shows live ETA; no-show strikes + trust score; trip-start PIN |
 | Cash leakage (driver-customer settle off-app) | Medium | Ratings, rider offers, receipts, and insurance/support only on completed in-app trips; keep commission low so honesty is cheaper |

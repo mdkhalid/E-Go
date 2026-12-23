@@ -11,6 +11,7 @@
 4. **Cache aggressively, but never cache truth for money** (§6).
 5. **Capture route data from day 1** (LLD §10) — traces cannot be backfilled.
 6. **Pin versions** in manifests/lockfiles; upgrade deliberately (§11), not by accident.
+7. **Rates are data, never code:** commission %, rider fee slabs, fare-band percentages, and loyalty tiers live in versioned DB config (`city_payment_configs` / rate cards), editable by admins without a deploy. Code may contain only validation bounds — a missing config must fail loudly, never fall back to a hardcoded rate. CI greps out rate constants in pricing/payment modules.
 
 ## 2. Stack Summary
 
@@ -182,7 +183,7 @@ Daily checks: `npm run lint && npm run typecheck && npm test`. API contract chan
 | ADR-6 | Razorpay for UPI payments; cash trips settled via ledger (LLD §7) | Accepted pending account/KYC setup |
 | ADR-7 | Package manager: **npm workspaces** (pinned via `packageManager` in root `package.json`, `package-lock.json` committed) over pnpm | Accepted — team confidence with npm; pnpm's install-speed/disk gains are marginal at pilot scale and its strict (non-hoisted) deps can friction with Expo/React Native packages. Revisit only if install time/CI cost becomes a measured problem |
 | ADR-8 | Rider↔driver voice via **masked virtual numbers** (telephony provider), not direct dialer links and not in-app VoIP | Accepted — direct `tel:` would expose personal numbers; VoIP apps fail on weak data/low-end phones. Masked bridging rings both real phones on cellular, hides numbers, works offline-data-wise (number leased at confirmation) |
-| ADR-9 | **Profit-from-first-trip charging, no deficit:** rider fee slabs (₹3/₹4/₹6) + 11% driver commission from day 1 (~₹12.20/trip on ₹80 avg, contribution ~₹8.70 after variable costs); no below-cost intro pricing; fixed team costs hired only when trailing contribution ≥1.3× fixed base; benefits/rebates funded later from proven profit (20% pool) | Accepted — a minimal-but-below-cost model (5% intro) cannot carry even a lean paid team at pilot volumes; staged hiring + contribution-positive pricing keeps every city P&L non-negative by construction. Details: FEATURES_AND_FEASIBILITY §4A |
+| ADR-9 | **Profit-from-first-trip charging, no deficit, rates fully configurable:** rider fee slabs + driver commission live **only** in versioned `city_payment_configs` (LLD §1/§7) — no rate constants in code (missing config ⇒ booking fails, never a hardcoded fallback); launch config sized for positive contribution, no below-cost intro pricing; fixed team costs hired only when trailing contribution ≥1.3× fixed base; benefits/rebates funded later from proven profit via config loyalty tiers | Accepted — below-cost intro pricing cannot carry even a lean paid team at pilot volumes; staged hiring + contribution-positive, config-driven pricing keeps every city P&L non-negative by construction. Values: local cost model / Finance Tracker, never repo. Details: FEATURES_AND_FEASIBILITY §4A |
 
 ## 13. Implementation Roadmap (next steps)
 
