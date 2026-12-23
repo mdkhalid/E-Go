@@ -131,6 +131,19 @@ Every completed trip contributes positively from day 1. There is **no 5% intro c
 
 Once a city is profitable for 2 consecutive months with fixed-cost coverage ≥1.3×, **20% of net profit goes to a benefits pool**: driver commission rebates (11% → 10% → 9% loyalty tiers at 250/400+ trips/month), rider fee cashback credits, and driver bonuses (fuel/charging days, insurance top-ups). At scale, fixed costs dilute per trip, so these rebates do not endanger profitability — they are *funded by* it. The remaining profit retains a reserve first, then funds team/product growth.
 
+### Income milestones (founder target: ₹4 lakh/month net)
+
+Locked target: replace a ₹4L/month income with **platform net profit** (after variable costs and fixed team/infra, before tax). At ~₹9.50/trip blended contribution:
+
+| Completed rides/day | Est. net profit/month | What it takes |
+|---|---|---|
+| 300 | ~₹65k | Founder-led stage-0 costs (~₹20k fixed) |
+| 800 | ~₹1.7L | Part-time support hired at the §4A gate |
+| 1,200 | ~₹2.4L | ~60 active drivers/day |
+| **2,000** | **~₹4.2L** | **~100 active drivers/day (pool of 200–250), fixed base ~₹1.5L** |
+
+Rough timeline if pilot gates are met: ₹1–2L/month by month 4–8; ₹4L/month by month 9–15, likely across 2–3 connected localities (a stand/fleet partner with committed supply can pull this forward). **Personal rule:** existing income is not replaced until E-Go shows trailing net profit ≥₹4L for 2 consecutive months — the same discipline as the hiring gates above.
+
 ## 5. Biggest Risks & Mitigations
 
 | Risk | Severity | Mitigation |
