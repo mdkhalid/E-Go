@@ -54,7 +54,7 @@ Pure, framework-free logic reused by API + apps. **No fee/commission/band rates 
 ### 0.5 Apps shells
 
 - ✅ `apps/admin-web` Next.js shell — landing page listing Phase 1 admin surfaces (Finance Tracker, rate-card/payment-config editor, driver approvals, live ops); `npm run build -w e-go-admin-web` ✅
-- 🔄 `apps/rider-app`, `apps/driver-app` shells — workspace placeholders only; full Expo dev-build setup is a Phase 0 follow-up (needs store accounts / provider keys)
+- ✅ `apps/rider-app`, `apps/driver-app` Expo shells (Expo SDK 58) — `app.json`, entry screens, driver duty-toggle UI (local state); `expo config` resolves ✅ · typecheck/lint ✅. Dev builds (EAS) + store accounts/provider keys still pending below
 - ⬜ Expo dev builds, maps provider key, location-permission flows, driver duty toggle (client-only) — Phase 0/1
 
 ### 0.6 CI
@@ -99,7 +99,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(admin-web): Next.js admin shell | `next build` ✅ · typecheck ✅ · lint ✅ |
+| (this commit) | feat(rider-app,driver-app): Expo shells | `expo config` ✅ (both) · typecheck ✅ · lint ✅ |
+| 154d565 | feat(admin-web): Next.js admin shell | `next build` ✅ · typecheck ✅ · lint ✅ |
 | f6db1ea | ci: GitHub Actions verify pipeline (+ Prettier formatting pass) | `npm run lint/typecheck/test/build` ✅ (root, all workspaces) |
 | 04873c4 | feat(api): NestJS skeleton, health endpoint, error envelope, module layout | `npm run test -w e-go-api` ✅ (2 tests) · build/typecheck/lint ✅ · live `GET /api/v1/health` ✅ |
 | 3f1a788 | feat(shared): pricing, config-driven payment decomposition, negotiation rules, geo/geohash + tests | `npm run test -w @e-go/shared` ✅ (23 tests) · typecheck ✅ · lint ✅ |
@@ -116,5 +117,5 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 0.5 follow-up (Expo dev-build shells + real Next.js admin shell) → ADR-2 decision
-(Prisma vs Drizzle) → Phase 1 DB schema + seed → Pilot MVP.
+ADR-2 decision (Prisma vs Drizzle) → Phase 1 DB schema + seed → Pilot MVP.
+External (not code): Expo EAS dev builds + store accounts, geo-provider terms (ADR-5).

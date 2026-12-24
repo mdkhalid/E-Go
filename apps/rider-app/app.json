@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "E-Go Rider",
+    "slug": "e-go-rider",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "scheme": "ego-rider",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.ego.rider",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.ego.rider"
+    }
+  }
+}

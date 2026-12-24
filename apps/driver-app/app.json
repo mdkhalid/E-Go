@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "E-Go Driver",
+    "slug": "e-go-driver",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "scheme": "ego-driver",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.ego.driver",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.ego.driver"
+    }
+  }
+}

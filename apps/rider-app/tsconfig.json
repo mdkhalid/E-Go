@@ -1,8 +1,8 @@
 {
+  "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src"
+    "strict": true,
+    "noUncheckedIndexedAccess": true
   },
-  "include": ["src"],
-  "extends": "../../tsconfig.base.json"
+  "include": ["**/*.ts", "**/*.tsx"]
 }
