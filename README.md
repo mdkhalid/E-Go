@@ -10,6 +10,7 @@ Local commute app for e-rickshaws, small autos and bikes: see nearby drivers, a 
 | [`docs/HLD.md`](docs/HLD.md) | High-level design: services, flows, scaling path, geospatial/route-data strategy | Architecture or scope questions |
 | [`docs/LLD.md`](docs/LLD.md) | Low-level design: schemas, APIs, pricing math, price-lock, negotiation protocol, own route intelligence (§10) | Writing code against contracts |
 | [`docs/FEATURES_AND_FEASIBILITY.md`](docs/FEATURES_AND_FEASIBILITY.md) | MVP/P1/P2 features, driver & customer feasibility, risks, pilot gates, roadmap | Product/scope decisions |
+| [`docs/DEVELOPMENT_TRACKER.md`](docs/DEVELOPMENT_TRACKER.md) | Phase-wise build progress, commit log, pending decisions | Tracking execution (updated every commit) |
 
 ## Product rules (non-negotiable)
 
@@ -24,4 +25,4 @@ Expo (React Native + TypeScript) rider & driver apps for Android + iOS · NestJS
 
 ## Status
 
-Design phase complete (v1 documents above). Next step: Phase 0 scaffold per `STACK.md` §13.
+Phase 0 scaffold in progress — see [`docs/DEVELOPMENT_TRACKER.md`](docs/DEVELOPMENT_TRACKER.md) for live status. Local dev: `npm install`, `docker compose up -d`, `npm run dev`.

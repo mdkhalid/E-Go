@@ -53,8 +53,8 @@ Pure, framework-free logic reused by API + apps. **No fee/commission/band rates 
 
 ### 0.5 Apps shells
 
-- ✅ `apps/admin-web` (Next.js) shell — placeholder page linking Finance Tracker spec (LLD §2)
-- ✅ `apps/rider-app`, `apps/driver-app` (Expo) shells — placeholder entry screens only; full Expo dev-build setup is a Phase 0 follow-up (needs store accounts / provider keys)
+- 🔄 `apps/admin-web` shell — workspace placeholder only; real Next.js app (Finance Tracker spec, LLD §2) is a Phase 0 follow-up
+- 🔄 `apps/rider-app`, `apps/driver-app` shells — workspace placeholders only; full Expo dev-build setup is a Phase 0 follow-up (needs store accounts / provider keys)
 - ⬜ Expo dev builds, maps provider key, location-permission flows, driver duty toggle (client-only) — Phase 0/1
 
 ### 0.6 CI
@@ -99,7 +99,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| — | docs: add phase-wise development tracker | — |
+| (this commit) | chore: monorepo skeleton, Docker infra, env template | `npm run typecheck` ✅ · `npm run lint` ✅ · `docker compose config` ✅ |
+| 075cc75 | docs: add phase-wise development tracker | — |
 
 ## Verification
 
