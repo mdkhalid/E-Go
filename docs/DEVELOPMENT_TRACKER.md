@@ -1,0 +1,114 @@
+# E-Go — Development Tracker
+
+Single source of truth for build progress. Update this file in **every** committing PR/commit:
+move the task, add the commit subject, and record the verification command + result.
+If code and this tracker disagree, fix the tracker in the same commit.
+
+Companion docs: [`STACK.md`](./STACK.md) §13 (Phase 0 scaffold), [`LLD.md`](./LLD.md) (contracts),
+[`HLD.md`](./HLD.md), [`FEATURES_AND_FEASIBILITY.md`](./FEATURES_AND_FEASIBILITY.md) (scope).
+
+## Status at a glance
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Scaffold — monorepo, infra, shared core, API/admin/mobile shells, CI | 🔄 In progress |
+| 1 | Pilot MVP end-to-end (pricing → bargain → price-lock → trip → payment → rating, shadow route capture) | ⬜ Not started |
+| 2 | P1 features, own OD estimator graduates corridors, 2nd locality | ⬜ Not started |
+| 3 | Multi-city, self-hosted OSM routing, fleet/stand panel | ⬜ Not started |
+
+Legend: ⬜ todo · 🔄 in progress · ✅ done · ⏸ blocked (note reason)
+
+## Phase 0 — Scaffold (STACK §13)
+
+### 0.1 Tracker + monorepo skeleton
+
+- ✅ Development tracker (`docs/DEVELOPMENT_TRACKER.md`) — this file
+- ✅ Root `package.json` (npm workspaces, `packageManager` pinned), Turborepo, shared ESLint/Prettier/`tsconfig.base.json`
+- ✅ Workspace layout: `apps/api`, `apps/admin-web`, `apps/rider-app`, `apps/driver-app`, `packages/shared`, `packages/api-client`, `packages/ui`
+
+### 0.2 Local infrastructure
+
+- ✅ `docker-compose.yml`: PostGIS, Redis, Kafka (Redpanda-compatible image pinned), MinIO
+- ✅ `.env.example` listing every variable (secrets only in real `.env`, never committed)
+- ⬜ DB seed script (demo city, rate cards, payment config, test drivers) — lands with Phase 1 schema (Prisma decision, ADR-2)
+
+### 0.3 Shared domain core (`packages/shared`)
+
+Pure, framework-free logic reused by API + apps. **No fee/commission/band rates hardcoded**
+(STACK principle 7 / ADR-9) — those are DB config per city; code only validates bounds.
+
+- ✅ Money (integer paise), pricing (SFP + band from a supplied rate card), payment decomposition (from a supplied `city_payment_configs` version, `CONFIG_MISSING` if absent)
+- ✅ Negotiation rules (band/monotonic/round/time limits as supplied config + validation bounds)
+- ✅ Geo helpers (haversine, geohash encode/decode — no external deps)
+- ✅ API error envelope `{code, message, retryable}`
+- ✅ Unit tests (Vitest) for pricing, decomposition, negotiation, geo
+
+### 0.4 API skeleton (`apps/api`, NestJS modular monolith)
+
+- ✅ NestJS app booting with `/api/v1/health`, global error envelope filter, request-id logging hook
+- ✅ Module folders 1:1 with LLD §9 (`identity`, `geo`, `pricing`, `negotiation`, `trip`, `payment`, `rating`, `notify`, `admin`, `route-intelligence`, `shared`) — feature modules land in Phase 1
+- ⬜ Auth (phone OTP stub → JWT + rotating refresh) — Phase 1 identity
+- ⬜ Socket.IO gateway echo + Redis adapter — Phase 1 realtime
+- ⬜ Prisma schema + migrations (ADR-2 decision below) — Phase 1
+
+### 0.5 Apps shells
+
+- ✅ `apps/admin-web` (Next.js) shell — placeholder page linking Finance Tracker spec (LLD §2)
+- ✅ `apps/rider-app`, `apps/driver-app` (Expo) shells — placeholder entry screens only; full Expo dev-build setup is a Phase 0 follow-up (needs store accounts / provider keys)
+- ⬜ Expo dev builds, maps provider key, location-permission flows, driver duty toggle (client-only) — Phase 0/1
+
+### 0.6 CI
+
+- ✅ GitHub Actions: install (`npm ci`) → lint → typecheck → test → build (shared + api)
+- ⬜ API integration tests with ephemeral PostGIS/Redis; Maestro (mobile) / Playwright (admin) — Phase 1
+
+## Phase 1 — Pilot MVP (entry criteria)
+
+Entry: Phase 0 done, ADR-2 (Prisma vs Drizzle) + ADR-5 (geo provider terms) decided,
+launch locality + local rate cards + `city_payment_configs` values from the local-only cost model.
+
+- ⬜ DB schema (LLD §1) + migrations + seed (demo city/rates/test drivers)
+- ⬜ Identity: OTP login, driver KYC/vehicle onboarding (guided, resumable), rider optional profile + saved places
+- ⬜ Geo: presence pings (Redis GEO), nearby search, ranking (LLD §5)
+- ⬜ Pricing: estimate endpoint (own/ provider/great-circle fallback), breakdown, band
+- ⬜ Negotiation: offers/accept/reject, locking transaction, `seq` re-sync
+- ⬜ Trip: lifecycle, price-lock guard, update-pickup governed flow, destination-change re-lock
+- ⬜ Payment: decomposition from pinned config, UPI/cash ledger, price-lock validation (`amount == agreed_fare_paise`)
+- ⬜ Rating/trust, chat + masked-number calls (window rules, LLD §7A), reports
+- ⬜ Route shadow-capture: `route_snapshots` + `trip_trace_points` dual-write (LLD §10 Phase A)
+- ⬜ Admin: rate-card/payment-config editor, driver approval queue, Finance Tracker dashboard + simulator
+- ⬜ History/receipts/rebook for rider + driver (LLD §2)
+
+## Phase 2 — P1 + own route intelligence
+
+- ⬜ Own OD estimator (LLD §10 Phase B): aggregation job, confidence/promotion, `source=OWN` serving
+- ⬜ P1 features (favourites, recurring/scheduled trips, multi-language, wallet, referrals, heatmaps, stand-mode)
+
+## Phase 3 — Scale
+
+- ⬜ Self-hosted OSM routing + map-matching (LLD §10 Phase C); multi-city rollout; fleet/stand panel
+
+## Decisions pending
+
+| ADR | Question | Needed by | Status |
+|---|---|---|---|
+| ADR-2 (STACK §12) | Prisma vs Drizzle | Phase 1 DB schema | ⬜ Open — decide at scaffold of schema; criteria: PostGIS raw-query ergonomics, migrations, `bigint` money |
+| ADR-5 (STACK §12) | Geo provider permitting route-result storage/caching | Before relying on `route_snapshots` retention | ⬜ Open — legal/terms check is a launch gate |
+
+## Commit log (newest first)
+
+| Commit | Subject | Verification |
+|---|---|---|
+| — | docs: add phase-wise development tracker | — |
+
+## Verification
+
+```bash
+npm install
+npm run lint && npm run typecheck && npm run test
+docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
+```
+
+## Next step
+
+Phase 0.5 follow-up (Expo dev-build shells) → Phase 0.2 seed + ADR-2 decision → Phase 1 kickoff.
