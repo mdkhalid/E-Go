@@ -53,7 +53,7 @@ Pure, framework-free logic reused by API + apps. **No fee/commission/band rates 
 
 ### 0.5 Apps shells
 
-- 🔄 `apps/admin-web` shell — workspace placeholder only; real Next.js app (Finance Tracker spec, LLD §2) is a Phase 0 follow-up
+- ✅ `apps/admin-web` Next.js shell — landing page listing Phase 1 admin surfaces (Finance Tracker, rate-card/payment-config editor, driver approvals, live ops); `npm run build -w e-go-admin-web` ✅
 - 🔄 `apps/rider-app`, `apps/driver-app` shells — workspace placeholders only; full Expo dev-build setup is a Phase 0 follow-up (needs store accounts / provider keys)
 - ⬜ Expo dev builds, maps provider key, location-permission flows, driver duty toggle (client-only) — Phase 0/1
 
@@ -99,7 +99,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | ci: GitHub Actions verify pipeline (+ Prettier formatting pass) | `npm run lint/typecheck/test/build` ✅ (root, all workspaces) |
+| (this commit) | feat(admin-web): Next.js admin shell | `next build` ✅ · typecheck ✅ · lint ✅ |
+| f6db1ea | ci: GitHub Actions verify pipeline (+ Prettier formatting pass) | `npm run lint/typecheck/test/build` ✅ (root, all workspaces) |
 | 04873c4 | feat(api): NestJS skeleton, health endpoint, error envelope, module layout | `npm run test -w e-go-api` ✅ (2 tests) · build/typecheck/lint ✅ · live `GET /api/v1/health` ✅ |
 | 3f1a788 | feat(shared): pricing, config-driven payment decomposition, negotiation rules, geo/geohash + tests | `npm run test -w @e-go/shared` ✅ (23 tests) · typecheck ✅ · lint ✅ |
 | a40f4fa | chore: monorepo skeleton, Docker infra, env template | `npm run typecheck` ✅ · `npm run lint` ✅ · `docker compose config` ✅ |

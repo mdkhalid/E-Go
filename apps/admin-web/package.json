@@ -2,13 +2,21 @@
   "version": "0.0.0",
   "name": "e-go-admin-web",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^5.7.3"
   },
-  "type": "module",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
 }
