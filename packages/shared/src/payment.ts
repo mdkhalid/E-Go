@@ -56,15 +56,24 @@ export function validatePaymentConfig(config: CityPaymentConfig): void {
       prevUpTo = slab.upToPaise;
     }
     if (isLast && slab.upToPaise !== null) {
-      throw new ApiError("VALIDATION_FAILED", "Last rider fee slab must be open-ended (upToPaise=null)");
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        "Last rider fee slab must be open-ended (upToPaise=null)",
+      );
     }
   });
   for (const tier of config.loyaltyTiers ?? []) {
     if (!(tier.commissionPct >= 0 && tier.commissionPct <= MAX_COMMISSION_PCT)) {
-      throw new ApiError("VALIDATION_FAILED", `Loyalty commissionPct out of bounds: ${tier.commissionPct}`);
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        `Loyalty commissionPct out of bounds: ${tier.commissionPct}`,
+      );
     }
     if (!Number.isSafeInteger(tier.minTripsPerMonth) || tier.minTripsPerMonth < 0) {
-      throw new ApiError("VALIDATION_FAILED", `Invalid loyalty minTripsPerMonth: ${tier.minTripsPerMonth}`);
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        `Invalid loyalty minTripsPerMonth: ${tier.minTripsPerMonth}`,
+      );
     }
   }
 }

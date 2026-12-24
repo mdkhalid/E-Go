@@ -99,7 +99,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(api): NestJS skeleton, health endpoint, error envelope, module layout | `npm run test -w e-go-api` ✅ (2 tests) · build/typecheck/lint ✅ · live `GET /api/v1/health` ✅ |
+| (this commit) | ci: GitHub Actions verify pipeline (+ Prettier formatting pass) | `npm run lint/typecheck/test/build` ✅ (root, all workspaces) |
+| 04873c4 | feat(api): NestJS skeleton, health endpoint, error envelope, module layout | `npm run test -w e-go-api` ✅ (2 tests) · build/typecheck/lint ✅ · live `GET /api/v1/health` ✅ |
 | 3f1a788 | feat(shared): pricing, config-driven payment decomposition, negotiation rules, geo/geohash + tests | `npm run test -w @e-go/shared` ✅ (23 tests) · typecheck ✅ · lint ✅ |
 | a40f4fa | chore: monorepo skeleton, Docker infra, env template | `npm run typecheck` ✅ · `npm run lint` ✅ · `docker compose config` ✅ |
 | 075cc75 | docs: add phase-wise development tracker | — |
@@ -114,4 +115,5 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 0.5 follow-up (Expo dev-build shells) → Phase 0.2 seed + ADR-2 decision → Phase 1 kickoff.
+Phase 0.5 follow-up (Expo dev-build shells + real Next.js admin shell) → ADR-2 decision
+(Prisma vs Drizzle) → Phase 1 DB schema + seed → Pilot MVP.

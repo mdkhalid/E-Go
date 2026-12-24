@@ -8,7 +8,7 @@
     "lint": "eslint src test",
     "test": "vitest run",
     "start": "node dist/main.js",
-    "dev": "tsc -p tsconfig.json --watch & node --watch dist/main.js"
+    "dev": "tsc -p tsconfig.json && node dist/main.js"
   },
   "dependencies": {
     "@e-go/shared": "*",

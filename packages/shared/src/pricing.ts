@@ -58,10 +58,7 @@ export interface PriceEstimate {
  * No per-minute/waiting/surge component — ever. This is what makes the
  * pre-trip price lock honest.
  */
-export function computeEstimate(input: {
-  distanceM: number;
-  rateCard: RateCard;
-}): PriceEstimate {
+export function computeEstimate(input: { distanceM: number; rateCard: RateCard }): PriceEstimate {
   const { distanceM, rateCard } = input;
   validateRateCard(rateCard);
   if (!Number.isFinite(distanceM) || distanceM < 0) {

@@ -12,9 +12,7 @@ export function normalizePhoneIN(raw: string): string {
   return ten;
 }
 
-export const phoneINSchema = z
-  .string()
-  .transform((v) => normalizePhoneIN(v));
+export const phoneINSchema = z.string().transform((v) => normalizePhoneIN(v));
 
 export const latLngSchema = z.object({
   lat: z.number().min(-90).max(90),

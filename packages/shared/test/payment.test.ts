@@ -45,12 +45,12 @@ describe("decomposeFareComponent", () => {
   });
 
   it("fails loudly when config is missing — never a hardcoded fallback", () => {
-    expect(() => decomposeFareComponent({ fareComponentPaise: paise(1000), config: null })).toThrowError(
-      expect.objectContaining({ code: "CONFIG_MISSING" }),
-    );
-    expect(() => decomposeFareComponent({ fareComponentPaise: paise(1000), config: undefined })).toThrowError(
-      expect.objectContaining({ code: "CONFIG_MISSING" }),
-    );
+    expect(() =>
+      decomposeFareComponent({ fareComponentPaise: paise(1000), config: null }),
+    ).toThrowError(expect.objectContaining({ code: "CONFIG_MISSING" }));
+    expect(() =>
+      decomposeFareComponent({ fareComponentPaise: paise(1000), config: undefined }),
+    ).toThrowError(expect.objectContaining({ code: "CONFIG_MISSING" }));
   });
 
   it("rejects configs outside validation bounds", () => {

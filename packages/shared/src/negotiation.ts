@@ -19,13 +19,25 @@ export interface NegotiationConfig {
 const BOUNDS = { maxRounds: 3, windowSeconds: 60, offerValiditySeconds: 60 } as const;
 
 export function validateNegotiationConfig(config: NegotiationConfig): void {
-  if (!Number.isSafeInteger(config.maxRounds) || config.maxRounds < 1 || config.maxRounds > BOUNDS.maxRounds) {
-    throw new ApiError("VALIDATION_FAILED", `maxRounds must be 1-${BOUNDS.maxRounds}: ${config.maxRounds}`);
+  if (
+    !Number.isSafeInteger(config.maxRounds) ||
+    config.maxRounds < 1 ||
+    config.maxRounds > BOUNDS.maxRounds
+  ) {
+    throw new ApiError(
+      "VALIDATION_FAILED",
+      `maxRounds must be 1-${BOUNDS.maxRounds}: ${config.maxRounds}`,
+    );
   }
   if (!(config.windowSeconds > 0 && config.windowSeconds <= BOUNDS.windowSeconds)) {
-    throw new ApiError("VALIDATION_FAILED", `windowSeconds must be 1-${BOUNDS.windowSeconds}: ${config.windowSeconds}`);
+    throw new ApiError(
+      "VALIDATION_FAILED",
+      `windowSeconds must be 1-${BOUNDS.windowSeconds}: ${config.windowSeconds}`,
+    );
   }
-  if (!(config.offerValiditySeconds > 0 && config.offerValiditySeconds <= BOUNDS.offerValiditySeconds)) {
+  if (!(
+    config.offerValiditySeconds > 0 && config.offerValiditySeconds <= BOUNDS.offerValiditySeconds
+  )) {
     throw new ApiError(
       "VALIDATION_FAILED",
       `offerValiditySeconds must be 1-${BOUNDS.offerValiditySeconds}: ${config.offerValiditySeconds}`,
@@ -114,7 +126,10 @@ export function evaluateOffer(input: {
   }
   const roundNo = state.roundNo + 1;
   if (roundNo > config.maxRounds) {
-    throw new ApiError("ROUND_LIMIT_EXCEEDED", `At most ${config.maxRounds} offer rounds are allowed`);
+    throw new ApiError(
+      "ROUND_LIMIT_EXCEEDED",
+      `At most ${config.maxRounds} offer rounds are allowed`,
+    );
   }
   return {
     status: "OPEN",
