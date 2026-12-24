@@ -1,10 +1,15 @@
 {
-    "compilerOptions":  {
-                            "outDir":  "dist",
-                            "rootDir":  "src"
-                        },
-    "include":  [
-                    "src"
-                ],
-    "extends":  "../../tsconfig.base.json"
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node10",
+    "target": "ES2022",
+    "outDir": "dist",
+    "rootDir": "src",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "types": ["node"],
+    "declaration": false
+  },
+  "include": ["src"]
 }

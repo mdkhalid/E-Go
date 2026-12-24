@@ -99,7 +99,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(shared): pricing, config-driven payment decomposition, negotiation rules, geo/geohash + tests | `npm run test -w @e-go/shared` ✅ (23 tests) · typecheck ✅ · lint ✅ |
+| (this commit) | feat(api): NestJS skeleton, health endpoint, error envelope, module layout | `npm run test -w e-go-api` ✅ (2 tests) · build/typecheck/lint ✅ · live `GET /api/v1/health` ✅ |
+| 3f1a788 | feat(shared): pricing, config-driven payment decomposition, negotiation rules, geo/geohash + tests | `npm run test -w @e-go/shared` ✅ (23 tests) · typecheck ✅ · lint ✅ |
 | a40f4fa | chore: monorepo skeleton, Docker infra, env template | `npm run typecheck` ✅ · `npm run lint` ✅ · `docker compose config` ✅ |
 | 075cc75 | docs: add phase-wise development tracker | — |
 
