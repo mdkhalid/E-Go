@@ -51,6 +51,7 @@ ios/Pods/
 
 # ===== Data, backups & uploads (local only) =====
 *.sql
+!**/prisma/migrations/**/*.sql
 *.sql.gz
 *.dump
 backups/

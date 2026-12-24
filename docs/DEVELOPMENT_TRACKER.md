@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(db): Prisma schema (ADR-2) + init/PostGIS migrations | `prisma validate/generate` ✅ · applied to local PostGIS ✅ · `migrate status` in sync ✅ |
+| (this commit) | fix(db): commit migration SQL files (`.gitignore` `*.sql` exception for `prisma/migrations/`) | `git ls-files apps/api/prisma` shows both `migration.sql` files ✅ |
+| 5e038ab | feat(db): Prisma schema (ADR-2) + init/PostGIS migrations | `prisma validate/generate` ✅ · applied to local PostGIS ✅ · `migrate status` in sync ✅ |
 | 291487c | feat(rider-app,driver-app): Expo shells | `expo config` ✅ (both) · typecheck ✅ · lint ✅ |
 | 154d565 | feat(admin-web): Next.js admin shell | `next build` ✅ · typecheck ✅ · lint ✅ |
 | f6db1ea | ci: GitHub Actions verify pipeline (+ Prettier formatting pass) | `npm run lint/typecheck/test/build` ✅ (root, all workspaces) |
