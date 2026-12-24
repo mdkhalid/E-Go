@@ -30,7 +30,7 @@ Legend: ⬜ todo · 🔄 in progress · ✅ done · ⏸ blocked (note reason)
 
 - ✅ `docker-compose.yml`: PostGIS, Redis, Kafka (Redpanda-compatible image pinned), MinIO
 - ✅ `.env.example` listing every variable (secrets only in real `.env`, never committed)
-- 🔄 DB seed script (demo city, rate cards, payment config, test drivers) — schema landed (Phase 1 below); seed is next. Note: compose Postgres maps host **15432** (a native PostgreSQL on 5432 shadows the container on dev machines)
+- ✅ DB seed script (`apps/api/prisma/seed.ts`, `npm run db:seed`) — reads all rates from gitignored `local/seed.local.json` (never code); idempotent ✅. Note: compose Postgres maps host **15432** (a native PostgreSQL on 5432 shadows the container on dev machines)
 
 ### 0.3 Shared domain core (`packages/shared`)
 
@@ -68,7 +68,7 @@ Entry: Phase 0 done, ADR-2 (Prisma vs Drizzle) + ADR-5 (geo provider terms) deci
 launch locality + local rate cards + `city_payment_configs` values from the local-only cost model.
 
 - ✅ DB schema (LLD §1, all 22 tables) + migrations (`apps/api/prisma/`, ADR-2 = Prisma) — applied to local PostGIS, `migrate status` in sync
-- ⬜ DB seed (demo city/rates/payment config/test drivers) — values from local-only cost model, never repo
+- ✅ DB seed (demo city/rates/payment config/test rider+driver) — values in gitignored `local/seed.local.json`, never repo
 - ⬜ Identity: OTP login, driver KYC/vehicle onboarding (guided, resumable), rider optional profile + saved places
 - ⬜ Geo: presence pings (Redis GEO), nearby search, ranking (LLD §5)
 - ⬜ Pricing: estimate endpoint (own/ provider/great-circle fallback), breakdown, band
@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | fix(db): commit migration SQL files (`.gitignore` `*.sql` exception for `prisma/migrations/`) | `git ls-files apps/api/prisma` shows both `migration.sql` files ✅ |
+| (this commit) | feat(db): idempotent seed from local-only config | `npm run db:seed` ×2 ✅ counts stable (1 city / 3 rate cards / 1 payment config / 2 users) |
+| 79fbcf6 | fix(db): commit migration SQL files (`.gitignore` `*.sql` exception for `prisma/migrations/`) | `git ls-files apps/api/prisma` shows both `migration.sql` files ✅ |
 | 5e038ab | feat(db): Prisma schema (ADR-2) + init/PostGIS migrations | `prisma validate/generate` ✅ · applied to local PostGIS ✅ · `migrate status` in sync ✅ |
 | 291487c | feat(rider-app,driver-app): Expo shells | `expo config` ✅ (both) · typecheck ✅ · lint ✅ |
 | 154d565 | feat(admin-web): Next.js admin shell | `next build` ✅ · typecheck ✅ · lint ✅ |
