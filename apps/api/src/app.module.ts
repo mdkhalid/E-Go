@@ -10,11 +10,13 @@ import { RatingModule } from "./modules/rating/rating.module.js";
 import { RouteIntelligenceModule } from "./modules/route-intelligence/route-intelligence.module.js";
 import { TripModule } from "./modules/trip/trip.module.js";
 import { HealthModule } from "./shared/health/health.module.js";
+import { PrismaModule } from "./shared/prisma/prisma.module.js";
 import { RequestContextMiddleware } from "./shared/middleware/request-context.middleware.js";
 
 /** Modular monolith (STACK ADR-3): modules map 1:1 to LLD §9. Feature modules fill in Phase 1. */
 @Module({
   imports: [
+    PrismaModule,
     HealthModule,
     IdentityModule,
     GeoModule,

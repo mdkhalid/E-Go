@@ -1,5 +1,9 @@
 import { Module } from "@nestjs/common";
+import { PricingController } from "./pricing.controller.js";
+import { PricingService } from "./pricing.service.js";
 
-// Phase 1: LLD �9 module. Empty at scaffold; controllers/services land with the Pilot MVP.
-@Module({})
+@Module({
+  controllers: [PricingController],
+  providers: [PricingService],
+})
 export class PricingModule {}
