@@ -1,0 +1,603 @@
+// E-Go database schema — LLD §1. PostgreSQL is the source of truth for
+// bookings, money and route data (STACK §1). Money columns are bigint paise.
+//
+// Notes:
+// - PostGIS geography columns/indexes are added by raw SQL in migrations
+//   (Prisma has no geography type); lat/lng floats below are the portable copy.
+// - `driver_pings` / `trip_trace_points` day-partitioning (LLD §1/§10) is a
+//   raw-SQL migration step once volume warrants it; indexes are declared now.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  RIDER
+  DRIVER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum VehicleType {
+  E_RICKSHAW
+  AUTO
+  BIKE
+}
+
+enum KycStatus {
+  NOT_SUBMITTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum PlaceLabel {
+  HOME
+  WORK
+  STAND
+  CUSTOM
+}
+
+enum BookingStatus {
+  REQUESTED
+  NEGOTIATING
+  CONFIRMED
+  DRIVER_ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  PAID
+  RATED
+  CANCELLED_BY_RIDER
+  CANCELLED_BY_DRIVER
+  EXPIRED
+}
+
+enum BookingSource {
+  DIRECT
+  BROADCAST
+}
+
+enum NegotiationStatus {
+  OPEN
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum NegotiationActor {
+  RIDER
+  DRIVER
+}
+
+enum NegotiationMessageKind {
+  QUOTE
+  COUNTER
+  ACCEPT
+  REJECT
+  EXPIRE
+}
+
+enum ChatKind {
+  TEXT
+  PRESET
+  SYSTEM
+}
+
+enum CallStatus {
+  LEASED
+  ACTIVE
+  ENDED
+  FAILED
+  RELEASED
+}
+
+enum PaymentMethod {
+  UPI
+  CASH
+  WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  DECLARED_CASH
+  FAILED
+  REFUNDED
+}
+
+enum LedgerEntryType {
+  TRIP_CREDIT
+  COMMISSION
+  FEE
+  PAYOUT
+  ADJUSTMENT
+}
+
+enum RatingRole {
+  RIDER
+  DRIVER
+}
+
+enum ConfidenceLevel {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum PlaceClusterKind {
+  STAND
+  POI
+}
+
+model City {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  drivers            Driver[]
+  rateCards          RateCard[]
+  paymentConfigs     CityPaymentConfig[]
+  bookings           Booking[]
+  financeAssumptions FinanceAssumption?
+
+  @@map("cities")
+}
+
+model User {
+  id        String     @id @default(uuid()) @db.Uuid
+  phone     String     @unique
+  role      UserRole
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  riderProfile RiderProfile?
+  driver       Driver?
+  chatMessages ChatMessage[]
+  callSessions CallSession[]
+  ratingsGiven Rating[]       @relation("Rater")
+  ratingsGot   Rating[]       @relation("Ratee")
+
+  @@map("users")
+}
+
+model RiderProfile {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  name        String?
+  trustScore  Float    @default(5) @map("trust_score")
+  tripsCount  Int      @default(0) @map("trips_count")
+  cancelCount Int      @default(0) @map("cancel_count")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  places  RiderPlace[]
+  bookings Booking[]
+
+  @@map("rider_profiles")
+}
+
+model RiderPlace {
+  id           String     @id @default(uuid()) @db.Uuid
+  riderId      String     @map("rider_id") @db.Uuid
+  label        PlaceLabel
+  lat          Float
+  lng          Float
+  addressLabel String     @map("address_label")
+  landmark     String?
+  isDefault    Boolean    @default(false) @map("is_default")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  rider RiderProfile @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@index([riderId])
+  @@map("rider_places")
+}
+
+model Driver {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @unique @map("user_id") @db.Uuid
+  cityId           String         @map("city_id") @db.Uuid
+  vehicleType      VehicleType    @map("vehicle_type")
+  kycStatus        KycStatus      @default(NOT_SUBMITTED) @map("kyc_status")
+  approvalStatus   ApprovalStatus @default(PENDING) @map("approval_status")
+  isOnline         Boolean        @default(false) @map("is_online")
+  ratingAvg        Float          @default(5) @map("rating_avg")
+  trustScore       Float          @default(5) @map("trust_score")
+  payoutAccountRef String?        @map("payout_account_ref")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city        City            @relation(fields: [cityId], references: [id])
+  vehicles    Vehicle[]
+  bookings    Booking[]
+  pings       DriverPing[]
+  tracePoints TripTracePoint[]
+  ledger      LedgerEntry[]
+
+  @@map("drivers")
+}
+
+model Vehicle {
+  id        String      @id @default(uuid()) @db.Uuid
+  driverId  String      @map("driver_id") @db.Uuid
+  regNo     String      @unique @map("reg_no")
+  type      VehicleType
+  model     String?
+  permitNo  String?     @map("permit_no")
+  isActive  Boolean     @default(true) @map("is_active")
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId])
+  @@map("vehicles")
+}
+
+model RateCard {
+  id             String      @id @default(uuid()) @db.Uuid
+  cityId         String      @map("city_id") @db.Uuid
+  vehicleType    VehicleType @map("vehicle_type")
+  baseFarePaise  BigInt      @map("base_fare_paise")
+  perKmPaise     BigInt      @map("per_km_paise")
+  minFarePaise   BigInt      @map("min_fare_paise")
+  bandLowPct     Decimal     @map("band_low_pct") @db.Decimal(5, 4)
+  bandHighPct    Decimal     @map("band_high_pct") @db.Decimal(5, 4)
+  effectiveFrom  DateTime    @map("effective_from")
+  effectiveTo    DateTime?   @map("effective_to")
+  version        Int
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  city City @relation(fields: [cityId], references: [id])
+
+  @@unique([cityId, vehicleType, version])
+  @@map("rate_cards")
+}
+
+model CityPaymentConfig {
+  id              String    @id @default(uuid()) @db.Uuid
+  cityId          String    @map("city_id") @db.Uuid
+  version         Int
+  riderFeeSlabs   Json      @map("rider_fee_slabs") @db.JsonB
+  commissionPct   Decimal   @map("commission_pct") @db.Decimal(5, 4)
+  loyaltyTiers    Json?     @map("loyalty_tiers") @db.JsonB
+  effectiveFrom   DateTime  @map("effective_from")
+  effectiveTo     DateTime? @map("effective_to")
+  updatedBy       String?   @map("updated_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  city City @relation(fields: [cityId], references: [id])
+
+  @@unique([cityId, version])
+  @@map("city_payment_configs")
+}
+
+model Booking {
+  id                    String        @id @default(uuid()) @db.Uuid
+  cityId                String        @map("city_id") @db.Uuid
+  riderId               String        @map("rider_id") @db.Uuid
+  driverId              String?       @map("driver_id") @db.Uuid
+  vehicleType           VehicleType   @map("vehicle_type")
+  pickupLat             Float         @map("pickup_lat")
+  pickupLng             Float         @map("pickup_lng")
+  pickupLabel           String        @map("pickup_label")
+  pickupLandmark        String?       @map("pickup_landmark")
+  pickupNote            String?       @map("pickup_note")
+  pickupAccuracyM       Float?        @map("pickup_accuracy_m")
+  dropoffLat            Float         @map("dropoff_lat")
+  dropoffLng            Float         @map("dropoff_lng")
+  dropoffLabel          String        @map("dropoff_label")
+  dropoffLandmark       String?       @map("dropoff_landmark")
+  dropoffNote           String?       @map("dropoff_note")
+  bookedDistanceM       Int?          @map("booked_distance_m")
+  actualDistanceM       Int?          @map("actual_distance_m")
+  actualDurationS       Int?          @map("actual_duration_s")
+  status                BookingStatus @default(REQUESTED)
+  agreedFarePaise       BigInt?       @map("agreed_fare_paise")
+  fareLockedAt          DateTime?     @map("fare_locked_at")
+  sfpPaise              BigInt?       @map("sfp_paise")
+  rateCardVersion       Int?          @map("rate_card_version")
+  paymentConfigVersion  Int?          @map("payment_config_version")
+  source                BookingSource @default(DIRECT)
+  idempotencyKey        String?       @unique @map("idempotency_key")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+
+  city        City               @relation(fields: [cityId], references: [id])
+  rider       RiderProfile       @relation(fields: [riderId], references: [id])
+  driver      Driver?            @relation(fields: [driverId], references: [id])
+  negotiation Negotiation?
+  chat        ChatMessage[]
+  calls       CallSession[]
+  pings       DriverPing[]
+  payment     Payment?
+  ledger      LedgerEntry[]
+  ratings     Rating[]
+  routeSnapshot RouteSnapshot?
+  tracePoints TripTracePoint[]
+
+  @@index([riderId, createdAt(sort: Desc)])
+  @@index([driverId, createdAt(sort: Desc)])
+  @@index([cityId, status])
+  @@map("bookings")
+}
+
+model Negotiation {
+  id                 String            @id @default(uuid()) @db.Uuid
+  bookingId          String            @unique @map("booking_id") @db.Uuid
+  status             NegotiationStatus @default(OPEN)
+  roundNo            Int               @default(0) @map("round_no")
+  expiresAt          DateTime          @map("expires_at")
+  currentOfferPaise  BigInt?           @map("current_offer_paise")
+  offeredBy          NegotiationActor? @map("offered_by")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  booking  Booking              @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  messages NegotiationMessage[]
+
+  @@map("negotiations")
+}
+
+model NegotiationMessage {
+  id            String                 @id @default(uuid()) @db.Uuid
+  negotiationId String                 @map("negotiation_id") @db.Uuid
+  seq           Int
+  actor         NegotiationActor
+  kind          NegotiationMessageKind
+  amountPaise   BigInt?                @map("amount_paise")
+  createdAt     DateTime               @default(now()) @map("created_at")
+
+  negotiation Negotiation @relation(fields: [negotiationId], references: [id], onDelete: Cascade)
+
+  @@unique([negotiationId, seq])
+  @@map("negotiation_messages")
+}
+
+model ChatMessage {
+  id           String   @id @default(uuid()) @db.Uuid
+  bookingId    String   @map("booking_id") @db.Uuid
+  senderId     String   @map("sender_id") @db.Uuid
+  kind         ChatKind @default(TEXT)
+  body         String
+  seq          Int
+  clientMsgId  String   @map("client_msg_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  sender  User    @relation(fields: [senderId], references: [id])
+
+  @@unique([bookingId, clientMsgId])
+  @@unique([bookingId, seq])
+  @@map("chat_messages")
+}
+
+model CallSession {
+  id               String     @id @default(uuid()) @db.Uuid
+  bookingId        String     @map("booking_id") @db.Uuid
+  callerId         String     @map("caller_id") @db.Uuid
+  // Leased masked/virtual number only — never either party's real number (LLD §7A).
+  maskedNumber     String     @map("masked_number")
+  providerCallRef  String?    @map("provider_call_ref")
+  status           CallStatus @default(LEASED)
+  startedAt        DateTime?  @map("started_at")
+  endedAt          DateTime?  @map("ended_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  caller  User    @relation(fields: [callerId], references: [id])
+
+  @@index([bookingId])
+  @@map("call_sessions")
+}
+
+model DriverPing {
+  id         BigInt   @id @default(autoincrement())
+  driverId   String   @map("driver_id") @db.Uuid
+  bookingId  String?  @map("booking_id") @db.Uuid
+  lat        Float
+  lng        Float
+  heading    Float?
+  speed      Float?
+  accuracyM  Float?   @map("accuracy_m")
+  recordedAt DateTime @default(now()) @map("recorded_at")
+
+  driver  Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([driverId, recordedAt(sort: Desc)])
+  @@index([bookingId, recordedAt])
+  @@map("driver_pings")
+}
+
+model Payment {
+  id                     String        @id @default(uuid()) @db.Uuid
+  bookingId              String        @unique @map("booking_id") @db.Uuid
+  method                 PaymentMethod
+  grossPaise             BigInt        @map("gross_paise")
+  fareComponentPaise     BigInt        @map("fare_component_paise")
+  riderFeePaise          BigInt        @map("rider_fee_paise")
+  commissionPaise        BigInt        @map("commission_paise")
+  driverNetPaise         BigInt        @map("driver_net_paise")
+  paymentConfigVersion   Int           @map("payment_config_version")
+  status                 PaymentStatus @default(PENDING)
+  gatewayRef             String?       @map("gateway_ref")
+  createdAt              DateTime      @default(now()) @map("created_at")
+  updatedAt              DateTime      @updatedAt @map("updated_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@map("payments")
+}
+
+model LedgerEntry {
+  id               BigInt          @id @default(autoincrement())
+  // Account string per LLD §1: `DRIVER:<id>` / `PLATFORM` / `RIDER:<id>`.
+  account          String
+  bookingId        String?         @map("booking_id") @db.Uuid
+  driverId         String?         @map("driver_id") @db.Uuid
+  debitPaise       BigInt          @default(0) @map("debit_paise")
+  creditPaise      BigInt          @default(0) @map("credit_paise")
+  balanceAfterPaise BigInt         @map("balance_after_paise")
+  type             LedgerEntryType
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  booking Booking? @relation(fields: [bookingId], references: [id])
+  driver  Driver?  @relation(fields: [driverId], references: [id])
+
+  @@index([account, createdAt(sort: Desc)])
+  @@index([bookingId])
+  @@map("ledger_entries")
+}
+
+model Rating {
+  id        String     @id @default(uuid()) @db.Uuid
+  bookingId String     @map("booking_id") @db.Uuid
+  raterId   String     @map("rater_id") @db.Uuid
+  rateeId   String     @map("ratee_id") @db.Uuid
+  role      RatingRole
+  stars     Int
+  tags      String[]
+  comment   String?
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  rater   User    @relation("Rater", fields: [raterId], references: [id])
+  ratee   User    @relation("Ratee", fields: [rateeId], references: [id])
+
+  @@unique([bookingId, raterId])
+  @@map("ratings")
+}
+
+model FinanceAssumption {
+  id                         String   @id @default(uuid()) @db.Uuid
+  cityId                     String   @unique @map("city_id") @db.Uuid
+  avgFarePaise               BigInt?  @map("avg_fare_paise")
+  riderFeePaise              BigInt?  @map("rider_fee_paise")
+  commissionPct              Decimal? @map("commission_pct") @db.Decimal(5, 4)
+  routingPerTripPaise        BigInt?  @map("routing_per_trip_paise")
+  callPerTripPaise           BigInt?  @map("call_per_trip_paise")
+  paymentPerTripPaise        BigInt?  @map("payment_per_trip_paise")
+  infraPerTripPaise          BigInt?  @map("infra_per_trip_paise")
+  fixedCosts                 Json     @default("{}") @map("fixed_costs") @db.JsonB
+  targetProfitPaise          BigInt?  @map("target_profit_paise")
+  updatedBy                  String?  @map("updated_by")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  city City @relation(fields: [cityId], references: [id])
+
+  @@map("finance_assumptions")
+}
+
+model RouteSnapshot {
+  id              String   @id @default(uuid()) @db.Uuid
+  bookingId       String   @unique @map("booking_id") @db.Uuid
+  provider        String
+  bookedPolyline  String?  @map("booked_polyline")
+  bookedDistanceM Int      @map("booked_distance_m")
+  bookedDurationS Int      @map("booked_duration_s")
+  capturedAt      DateTime @default(now()) @map("captured_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("route_snapshots")
+}
+
+model TripTracePoint {
+  id         BigInt   @id @default(autoincrement())
+  bookingId  String   @map("booking_id") @db.Uuid
+  driverId   String   @map("driver_id") @db.Uuid
+  seq        Int
+  lat        Float
+  lng        Float
+  recordedAt DateTime @map("recorded_at")
+  speedMps   Float?   @map("speed_mps")
+  accuracyM  Float?   @map("accuracy_m")
+  heading    Float?
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  driver  Driver  @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, seq])
+  @@index([driverId, recordedAt])
+  @@map("trip_trace_points")
+}
+
+model CanonicalRoute {
+  id                 String          @id @default(uuid()) @db.Uuid
+  originGeohash6     String          @map("origin_geohash6")
+  destGeohash6       String          @map("dest_geohash6")
+  vehicleType        VehicleType     @map("vehicle_type")
+  sampleCount        Int             @default(0) @map("sample_count")
+  medianDistanceM    Int?            @map("median_distance_m")
+  medianDurationS    Int?            @map("median_duration_s")
+  distanceStddevPct  Float?          @map("distance_stddev_pct")
+  canonicalPolyline  String?         @map("canonical_polyline")
+  confidence         ConfidenceLevel @default(NONE)
+  firstSeenAt        DateTime?       @map("first_seen_at")
+  lastSeenAt         DateTime?       @map("last_seen_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  @@unique([originGeohash6, destGeohash6, vehicleType])
+  @@map("canonical_routes")
+}
+
+model RouteEdge {
+  id              String      @id @default(uuid()) @db.Uuid
+  fromCell        String      @map("from_cell")
+  toCell          String      @map("to_cell")
+  vehicleType     VehicleType @map("vehicle_type")
+  traversalCount  Int         @default(0) @map("traversal_count")
+  medianTravelS   Float?      @map("median_travel_s")
+  medianSpeedMps  Float?      @map("median_speed_mps")
+  lastSeenAt      DateTime?   @map("last_seen_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  @@unique([fromCell, toCell, vehicleType])
+  @@map("route_edges")
+}
+
+model PlaceCluster {
+  id              String           @id @default(uuid()) @db.Uuid
+  centerLat       Float            @map("center_lat")
+  centerLng       Float            @map("center_lng")
+  radiusM         Float            @map("radius_m")
+  kind            PlaceClusterKind
+  pickupCount     Int              @default(0) @map("pickup_count")
+  dropCount       Int              @default(0) @map("drop_count")
+  idleDriverCount Int              @default(0) @map("idle_driver_count")
+  label           String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@map("place_clusters")
+}

@@ -176,7 +176,7 @@ Daily checks: `npm run lint && npm run typecheck && npm test`. API contract chan
 | # | Decision | Status / note |
 |---|---|---|
 | ADR-1 | Expo React Native for both apps (Android+iOS, one TS codebase) | Accepted — matches team skills; driver background-location via dev builds (§3) |
-| ADR-2 | PostgreSQL via Prisma vs Drizzle | **Decide at scaffold** — whichever the implementer can defend; criteria: PostGIS raw-query ergonomics, migration story, `bigint` money handling |
+| ADR-2 | PostgreSQL via **Prisma** (not Drizzle) | Accepted — stronger migration story and team familiarity; `bigint` money columns; PostGIS-specific queries (geography indexes, GEOSEARCH-adjacent analytics) via `$queryRaw` where the ORM has no equivalent. Decided 2026-12-24 at Phase 1 schema scaffold |
 | ADR-3 | NestJS modular monolith (not microservices) for MVP | Accepted (HLD §3); extraction order: Geo → Negotiation → Route Intelligence |
 | ADR-4 | Redis segmented into presence/cache/queue as it grows; cache-aside, Postgres = truth | Accepted (§6) |
 | ADR-5 | Geo provider: must permit our route-result caching use; else retain only allowed facts + rely on driven traces/OSM | **Open — legal/terms check is a launch gate** |

@@ -30,7 +30,7 @@ Legend: ⬜ todo · 🔄 in progress · ✅ done · ⏸ blocked (note reason)
 
 - ✅ `docker-compose.yml`: PostGIS, Redis, Kafka (Redpanda-compatible image pinned), MinIO
 - ✅ `.env.example` listing every variable (secrets only in real `.env`, never committed)
-- ⬜ DB seed script (demo city, rate cards, payment config, test drivers) — lands with Phase 1 schema (Prisma decision, ADR-2)
+- 🔄 DB seed script (demo city, rate cards, payment config, test drivers) — schema landed (Phase 1 below); seed is next. Note: compose Postgres maps host **15432** (a native PostgreSQL on 5432 shadows the container on dev machines)
 
 ### 0.3 Shared domain core (`packages/shared`)
 
@@ -67,7 +67,8 @@ Pure, framework-free logic reused by API + apps. **No fee/commission/band rates 
 Entry: Phase 0 done, ADR-2 (Prisma vs Drizzle) + ADR-5 (geo provider terms) decided,
 launch locality + local rate cards + `city_payment_configs` values from the local-only cost model.
 
-- ⬜ DB schema (LLD §1) + migrations + seed (demo city/rates/test drivers)
+- ✅ DB schema (LLD §1, all 22 tables) + migrations (`apps/api/prisma/`, ADR-2 = Prisma) — applied to local PostGIS, `migrate status` in sync
+- ⬜ DB seed (demo city/rates/payment config/test drivers) — values from local-only cost model, never repo
 - ⬜ Identity: OTP login, driver KYC/vehicle onboarding (guided, resumable), rider optional profile + saved places
 - ⬜ Geo: presence pings (Redis GEO), nearby search, ranking (LLD §5)
 - ⬜ Pricing: estimate endpoint (own/ provider/great-circle fallback), breakdown, band
@@ -92,14 +93,15 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | ADR | Question | Needed by | Status |
 |---|---|---|---|
-| ADR-2 (STACK §12) | Prisma vs Drizzle | Phase 1 DB schema | ⬜ Open — decide at scaffold of schema; criteria: PostGIS raw-query ergonomics, migrations, `bigint` money |
+| ADR-2 (STACK §12) | Prisma vs Drizzle | Phase 1 DB schema | ✅ Decided: **Prisma** (2026-12-24) — migrations/team familiarity; PostGIS via `$queryRaw` |
 | ADR-5 (STACK §12) | Geo provider permitting route-result storage/caching | Before relying on `route_snapshots` retention | ⬜ Open — legal/terms check is a launch gate |
 
 ## Commit log (newest first)
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(rider-app,driver-app): Expo shells | `expo config` ✅ (both) · typecheck ✅ · lint ✅ |
+| (this commit) | feat(db): Prisma schema (ADR-2) + init/PostGIS migrations | `prisma validate/generate` ✅ · applied to local PostGIS ✅ · `migrate status` in sync ✅ |
+| 291487c | feat(rider-app,driver-app): Expo shells | `expo config` ✅ (both) · typecheck ✅ · lint ✅ |
 | 154d565 | feat(admin-web): Next.js admin shell | `next build` ✅ · typecheck ✅ · lint ✅ |
 | f6db1ea | ci: GitHub Actions verify pipeline (+ Prettier formatting pass) | `npm run lint/typecheck/test/build` ✅ (root, all workspaces) |
 | 04873c4 | feat(api): NestJS skeleton, health endpoint, error envelope, module layout | `npm run test -w e-go-api` ✅ (2 tests) · build/typecheck/lint ✅ · live `GET /api/v1/health` ✅ |
@@ -117,5 +119,5 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-ADR-2 decision (Prisma vs Drizzle) → Phase 1 DB schema + seed → Pilot MVP.
-External (not code): Expo EAS dev builds + store accounts, geo-provider terms (ADR-5).
+Phase 1: DB seed → identity (OTP) → geo presence → pricing endpoint → negotiation + price-lock → trip/payment/rating vertical slice → shadow route capture.
+External (not code): Expo EAS dev builds + store accounts, geo-provider terms (ADR-5), launch locality + local rate-card values.

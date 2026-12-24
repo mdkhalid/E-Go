@@ -8,7 +8,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-ego}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ego_dev_password}
     ports:
-      - "5432:5432"
+      # Host 15432 (not 5432) so a native PostgreSQL install on the dev machine doesn't shadow the container.
+      - "15432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

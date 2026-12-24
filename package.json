@@ -17,6 +17,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "db:migrate": "npm run db:migrate -w e-go-api",
+    "db:deploy": "npm run db:deploy -w e-go-api",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
