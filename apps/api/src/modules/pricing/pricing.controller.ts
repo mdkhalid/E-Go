@@ -1,4 +1,5 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, UseGuards } from "@nestjs/common";
+import { AuthGuard } from "../../shared/auth/auth.guard.js";
 import { ApiError, latLngSchema, vehicleTypeSchema } from "@e-go/shared";
 import { z } from "zod";
 import { PricingService } from "./pricing.service.js";
@@ -12,9 +13,10 @@ const estimateRequestSchema = z.object({
 });
 
 /**
- * POST /api/v1/pricing/estimate (LLD §2). Auth guard lands with the identity
- * slice; the estimate itself is read-only pricing from DB config.
+ * POST /api/v1/pricing/estimate (LLD §2) — requires a Bearer access token.
+ * The estimate itself is read-only pricing from DB config.
  */
+@UseGuards(AuthGuard)
 @Controller("pricing")
 export class PricingController {
   constructor(private readonly pricing: PricingService) {}

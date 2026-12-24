@@ -69,7 +69,7 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 - ✅ DB schema (LLD §1, all 22 tables) + migrations (`apps/api/prisma/`, ADR-2 = Prisma) — applied to local PostGIS, `migrate status` in sync
 - ✅ DB seed (demo city/rates/payment config/test rider+driver) — values in gitignored `local/seed.local.json`, never repo
-- ⬜ Identity: OTP login, driver KYC/vehicle onboarding (guided, resumable), rider optional profile + saved places
+- 🔄 Identity: OTP login ✅ (request/verify, hashed codes, attempt+rate limits; JWT access + rotating refresh, `AuthGuard` on pricing) · driver KYC/vehicle onboarding (guided, resumable) ⬜ · rider optional profile + saved places ⬜
 - ⬜ Geo: presence pings (Redis GEO), nearby search, ranking (LLD §5)
 - 🔄 Pricing: `POST /pricing/estimate` live from DB rate cards (breakdown + band; provided distance or great-circle ×1.3 fallback). Own-estimator/provider distance resolution lands with geo/route slices
 - ⬜ Negotiation: offers/accept/reject, locking transaction, `seq` re-sync
@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(pricing): estimate endpoint from DB rate cards | unit tests ✅ (5 api) · live POST returns LLD example (SFP 3900, band 3315–4680) ✅ |
+| (this commit) | feat(identity): OTP login, JWT access + rotating refresh, auth guard | api tests ✅ (8) · live OTP→estimate→refresh-reuse-rejected→logout ✅ |
+| d8e9e34 | feat(pricing): estimate endpoint from DB rate cards | unit tests ✅ (5 api) · live POST returns LLD example (SFP 3900, band 3315–4680) ✅ |
 | f762673 | feat(db): idempotent seed from local-only config | `npm run db:seed` ×2 ✅ counts stable (1 city / 3 rate cards / 1 payment config / 2 users) |
 | 79fbcf6 | fix(db): commit migration SQL files (`.gitignore` `*.sql` exception for `prisma/migrations/`) | `git ls-files apps/api/prisma` shows both `migration.sql` files ✅ |
 | 5e038ab | feat(db): Prisma schema (ADR-2) + init/PostGIS migrations | `prisma validate/generate` ✅ · applied to local PostGIS ✅ · `migrate status` in sync ✅ |

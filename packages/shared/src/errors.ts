@@ -13,7 +13,9 @@ export type ErrorCode =
   | "DRIVER_TAKEN"
   | "RATE_LIMITED"
   | "NOT_FOUND"
-  | "UNAUTHORIZED";
+  | "UNAUTHORIZED"
+  | "OTP_INVALID"
+  | "OTP_EXPIRED";
 
 export interface ErrorEnvelope {
   code: ErrorCode;

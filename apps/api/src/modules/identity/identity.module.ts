@@ -1,5 +1,11 @@
 import { Module } from "@nestjs/common";
+import { TokenService } from "../../shared/auth/token.service.js";
+import { IdentityController } from "./identity.controller.js";
+import { IdentityService } from "./identity.service.js";
 
-// Phase 1: LLD �9 module. Empty at scaffold; controllers/services land with the Pilot MVP.
-@Module({})
+@Module({
+  controllers: [IdentityController],
+  providers: [IdentityService, TokenService],
+  exports: [TokenService],
+})
 export class IdentityModule {}
