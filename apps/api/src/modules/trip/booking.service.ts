@@ -3,6 +3,7 @@ import { createHash, randomInt } from "node:crypto";
 import {
   ApiError,
   haversineM,
+  splitAgreedTotal,
   validatePaymentConfig,
   type CityPaymentConfig,
   type Paise,
@@ -283,25 +284,14 @@ export class BookingService {
     }
 
     if (booking.status === "CONFIRMED") {
-      // Locked fare: do not mutate anything — surface RELOCK_REQUIRED for the
-      // governed driver-accept handshake (fare only changes via that path).
-      const estimate = await this.pricing.estimate({
-        cityId: booking.cityId,
-        vehicleType: booking.vehicleType,
-        pickup: { lat: pickup.lat, lng: pickup.lng },
-        dropoff: { lat: booking.dropoffLat, lng: booking.dropoffLng },
+      // Locked fare: do not mutate anything — park a pending change and surface
+      // RELOCK_REQUIRED. The fare only moves when the driver accepts it.
+      const pending = await this.initPendingFareChange(booking, user, "PICKUP", pickup, {
+        basisPickup: { lat: pickup.lat, lng: pickup.lng },
+        basisDropoff: { lat: booking.dropoffLat, lng: booking.dropoffLng },
         distanceM: pickup.distanceM,
       });
-      return {
-        fare_action: "RELOCK_REQUIRED" as const,
-        move_m: Math.round(moveM),
-        estimate: {
-          sfpPaise: estimate.sfpPaise,
-          bandLowPaise: estimate.bandLowPaise,
-          bandHighPaise: estimate.bandHighPaise,
-          distanceM: estimate.distanceM,
-        },
-      };
+      return { ...pending, move_m: Math.round(moveM) };
     }
 
     // Not locked yet: moving a pin before confirmation simply re-estimates (LLD §3 rule 2).
@@ -331,6 +321,200 @@ export class BookingService {
         distanceM: estimate.distanceM,
       },
       booking: this.toPublic(updated),
+    };
+  }
+
+  /**
+   * Mid-trip destination change (LLD §3 Price-Lock exception a): propose a new
+   * dropoff + new standard fare. Nothing changes until the OTHER party accepts
+   * via acceptFareChange; on reject the original destination and fare stand.
+   */
+  async changeDestination(
+    bookingId: string,
+    user: { userId: string; role: string },
+    dropoff: BookingPointInput & { distanceM?: number | undefined },
+  ) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    this.assertTransition(booking.status, ["IN_PROGRESS"], "change destination for");
+    return this.initPendingFareChange(booking, user, "DESTINATION", dropoff, {
+      basisPickup: { lat: booking.pickupLat, lng: booking.pickupLng },
+      basisDropoff: { lat: dropoff.lat, lng: dropoff.lng },
+      distanceM: dropoff.distanceM,
+    });
+  }
+
+  /** Accept a pending fare change — the ONLY post-lock path that may move the fare. */
+  async acceptFareChange(bookingId: string, user: { userId: string; role: string }) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    await this.assertPendingLive(booking);
+    if (booking.pendingInitiatedByUserId === user.userId) {
+      throw new ApiError("FORBIDDEN", "Waiting for the other party to accept this change");
+    }
+    // assertPendingLive guarantees the pending fields are set.
+    const pointData =
+      booking.pendingChangeType === "DESTINATION"
+        ? {
+            dropoffLat: booking.pendingLat!,
+            dropoffLng: booking.pendingLng!,
+            dropoffLabel: booking.pendingLabel!,
+            dropoffLandmark: booking.pendingLandmark,
+            dropoffNote: booking.pendingNote,
+          }
+        : {
+            pickupLat: booking.pendingLat!,
+            pickupLng: booking.pendingLng!,
+            pickupLabel: booking.pendingLabel!,
+            pickupLandmark: booking.pendingLandmark,
+            pickupNote: booking.pendingNote,
+          };
+    const updated = await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: {
+        ...pointData,
+        agreedFarePaise: booking.pendingFarePaise,
+        bookedDistanceM: booking.pendingDistanceM,
+        ...this.clearPendingData(),
+      },
+    });
+    return {
+      fare_action: "RELOCKED" as const,
+      bookingId: updated.id,
+      agreedFarePaise: Number(updated.agreedFarePaise),
+      status: updated.status,
+    };
+  }
+
+  /** Reject a pending fare change: original destination/pickup and fare stand. */
+  async rejectFareChange(bookingId: string, user: { userId: string; role: string }) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    await this.assertPendingLive(booking);
+    if (booking.pendingInitiatedByUserId === user.userId) {
+      throw new ApiError("FORBIDDEN", "The initiator cannot reject their own proposal");
+    }
+    const updated = await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: { ...this.clearPendingData() },
+    });
+    return {
+      fare_action: "REJECTED" as const,
+      bookingId: updated.id,
+      agreedFarePaise: updated.agreedFarePaise ? Number(updated.agreedFarePaise) : null,
+      status: updated.status,
+    };
+  }
+
+  private clearPendingData() {
+    return {
+      pendingChangeType: null,
+      pendingLat: null,
+      pendingLng: null,
+      pendingLabel: null,
+      pendingLandmark: null,
+      pendingNote: null,
+      pendingFarePaise: null,
+      pendingDistanceM: null,
+      pendingInitiatedByUserId: null,
+      pendingExpiresAt: null,
+    };
+  }
+
+  private async assertPendingLive(booking: {
+    id: string;
+    pendingChangeType: string | null;
+    pendingExpiresAt: Date | null;
+  }): Promise<void> {
+    if (!booking.pendingChangeType) {
+      throw new ApiError("VALIDATION_FAILED", "No fare change is awaiting acceptance");
+    }
+    if (booking.pendingExpiresAt && booking.pendingExpiresAt.getTime() < Date.now()) {
+      await this.prisma.booking.update({ where: { id: booking.id }, data: { ...this.clearPendingData() } });
+      throw new ApiError("VALIDATION_FAILED", "Fare change proposal expired — original trip stands", true);
+    }
+  }
+
+  private async initPendingFareChange(
+    booking: {
+      id: string;
+      cityId: string;
+      vehicleType: VehicleType;
+      paymentConfigVersion: number | null;
+      pendingChangeType: string | null;
+      pendingExpiresAt: Date | null;
+    },
+    user: { userId: string; role: string },
+    type: "DESTINATION" | "PICKUP",
+    point: BookingPointInput,
+    basis: {
+      basisPickup: { lat: number; lng: number };
+      basisDropoff: { lat: number; lng: number };
+      distanceM?: number | undefined;
+    },
+  ) {
+    if (booking.pendingChangeType && booking.pendingExpiresAt && booking.pendingExpiresAt.getTime() >= Date.now()) {
+      throw new ApiError("VALIDATION_FAILED", "A fare change is already awaiting the other party");
+    }
+    const estimate = await this.pricing.estimate({
+      cityId: booking.cityId,
+      vehicleType: booking.vehicleType,
+      pickup: basis.basisPickup,
+      dropoff: basis.basisDropoff,
+      distanceM: basis.distanceM,
+    });
+    // The proposed new total must decompose under the pinned config (LLD §7).
+    const paymentConfig = await this.loadPinnedPaymentConfig(booking.cityId, booking.paymentConfigVersion!);
+    splitAgreedTotal({ agreedFarePaise: estimate.sfpPaise, config: paymentConfig });
+
+    const expiresAt = new Date(Date.now() + 120_000);
+    const claimed = await this.prisma.booking.updateMany({
+      where: { id: booking.id, pendingChangeType: null },
+      data: {
+        pendingChangeType: type,
+        pendingLat: point.lat,
+        pendingLng: point.lng,
+        pendingLabel: point.label,
+        pendingLandmark: point.landmark ?? null,
+        pendingNote: point.note ?? null,
+        pendingFarePaise: BigInt(estimate.sfpPaise),
+        pendingDistanceM: estimate.distanceM,
+        pendingInitiatedByUserId: user.userId,
+        pendingExpiresAt: expiresAt,
+      },
+    });
+    // An expired pending row blocks the null-guard; clear it and retry once.
+    if (claimed.count === 0 && booking.pendingChangeType) {
+      await this.prisma.booking.update({ where: { id: booking.id }, data: { ...this.clearPendingData() } });
+      const retry = await this.prisma.booking.update({
+        where: { id: booking.id },
+        data: {
+          pendingChangeType: type,
+          pendingLat: point.lat,
+          pendingLng: point.lng,
+          pendingLabel: point.label,
+          pendingLandmark: point.landmark ?? null,
+          pendingNote: point.note ?? null,
+          pendingFarePaise: BigInt(estimate.sfpPaise),
+          pendingDistanceM: estimate.distanceM,
+          pendingInitiatedByUserId: user.userId,
+          pendingExpiresAt: expiresAt,
+        },
+      });
+      void retry;
+    } else if (claimed.count === 0) {
+      throw new ApiError("VALIDATION_FAILED", "A fare change is already awaiting the other party");
+    }
+
+    return {
+      fare_action: (type === "DESTINATION" ? "DESTINATION_CHANGE_PROPOSED" : "RELOCK_REQUIRED") as
+        | "DESTINATION_CHANGE_PROPOSED"
+        | "RELOCK_REQUIRED",
+      estimate: {
+        sfpPaise: estimate.sfpPaise,
+        bandLowPaise: estimate.bandLowPaise,
+        bandHighPaise: estimate.bandHighPaise,
+        distanceM: estimate.distanceM,
+      },
+      pendingFarePaise: estimate.sfpPaise,
+      pendingExpiresAt: expiresAt,
     };
   }
 

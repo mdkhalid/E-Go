@@ -104,6 +104,34 @@ export class TripController {
     return this.bookings.cancel(id, req.user);
   }
 
+  @Post(":id/change-destination")
+  async changeDestination(@Req() req: AuthedRequest, @Param("id") id: string, @Body() body: unknown) {
+    const parsed = z
+      .object({ dropoff: pointSchema.extend({ distance_m: z.number().positive().optional() }) })
+      .safeParse(body);
+    if (!parsed.success) throw new ApiError("VALIDATION_FAILED", parsed.error.issues.map((i) => i.message).join("; "));
+    const d = parsed.data.dropoff;
+    return this.bookings.changeDestination(id, req.user, {
+      lat: d.lat,
+      lng: d.lng,
+      label: d.label,
+      landmark: d.landmark,
+      note: d.note,
+      accuracyM: d.accuracy_m,
+      distanceM: d.distance_m,
+    });
+  }
+
+  @Post(":id/fare-change/accept")
+  async acceptFareChange(@Req() req: AuthedRequest, @Param("id") id: string) {
+    return this.bookings.acceptFareChange(id, req.user);
+  }
+
+  @Post(":id/fare-change/reject")
+  async rejectFareChange(@Req() req: AuthedRequest, @Param("id") id: string) {
+    return this.bookings.rejectFareChange(id, req.user);
+  }
+
   @Post(":id/update-pickup")
   async updatePickup(@Req() req: AuthedRequest, @Param("id") id: string, @Body() body: unknown) {
     const parsed = z

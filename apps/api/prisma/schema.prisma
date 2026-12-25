@@ -135,6 +135,11 @@ enum RatingRole {
   DRIVER
 }
 
+enum FareChangeType {
+  DESTINATION
+  PICKUP
+}
+
 enum ConfidenceLevel {
   NONE
   LOW
@@ -327,6 +332,18 @@ model Booking {
   paymentConfigVersion  Int?          @map("payment_config_version")
   source                BookingSource @default(DIRECT)
   idempotencyKey        String?       @unique @map("idempotency_key")
+  // Pending governed fare change (destination change / post-lock pickup move):
+  // the locked fare only changes when the OTHER party accepts (LLD §3 exceptions).
+  pendingChangeType          FareChangeType? @map("pending_change_type")
+  pendingLat                 Float?          @map("pending_lat")
+  pendingLng                 Float?          @map("pending_lng")
+  pendingLabel               String?         @map("pending_label")
+  pendingLandmark            String?         @map("pending_landmark")
+  pendingNote                String?         @map("pending_note")
+  pendingFarePaise           BigInt?         @map("pending_fare_paise")
+  pendingDistanceM           Int?            @map("pending_distance_m")
+  pendingInitiatedByUserId   String?         @map("pending_initiated_by_user_id") @db.Uuid
+  pendingExpiresAt           DateTime?       @map("pending_expires_at")
   tripPinHash           String?       @map("trip_pin_hash")
   createdAt             DateTime      @default(now()) @map("created_at")
   updatedAt             DateTime      @updatedAt @map("updated_at")
