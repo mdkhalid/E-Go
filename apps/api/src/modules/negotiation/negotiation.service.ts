@@ -79,6 +79,10 @@ export class NegotiationService {
           roundNo: next.roundNo,
           currentOfferPaise: BigInt(next.currentOfferPaise!),
           offeredBy: next.offeredBy === "rider" ? "RIDER" : "DRIVER",
+          // Remember which driver quoted, so a rider-accept can claim that driver (broadcast).
+          ...(actor === "driver"
+            ? { offeredByDriverId: await this.driverProfileIdFor(user) }
+            : {}),
         },
       });
       await tx.negotiationMessage.create({
@@ -130,7 +134,23 @@ export class NegotiationService {
     );
     splitAgreedTotal({ agreedFarePaise: lockedFare, config: paymentConfig });
 
-    const driverProfileId = await this.driverProfileIdFor(user);
+    // Who is being locked in? The accepting driver themself, or (rider accepting
+    // the driver's quote) the driver who made the current offer.
+    let driverProfileId: string | null;
+    if (actor === "driver") {
+      driverProfileId = await this.driverProfileIdFor(user);
+    } else {
+      driverProfileId = negotiation.offeredByDriverId ?? negotiation.booking.driverId ?? null;
+      if (!driverProfileId) {
+        throw new ApiError("VALIDATION_FAILED", "No driver offer to accept");
+      }
+      const offeringDriver = await this.prisma.driver.findUnique({
+        where: { id: driverProfileId },
+      });
+      if (!offeringDriver || offeringDriver.approvalStatus !== "APPROVED") {
+        throw new ApiError("FORBIDDEN", "Offering driver is not approved for trips");
+      }
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.booking.updateMany({

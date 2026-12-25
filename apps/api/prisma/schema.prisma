@@ -358,6 +358,7 @@ model Negotiation {
   expiresAt          DateTime          @map("expires_at")
   currentOfferPaise  BigInt?           @map("current_offer_paise")
   offeredBy          NegotiationActor? @map("offered_by")
+  offeredByDriverId  String?           @map("offered_by_driver_id") @db.Uuid
   createdAt          DateTime          @default(now()) @map("created_at")
   updatedAt          DateTime          @updatedAt @map("updated_at")
 

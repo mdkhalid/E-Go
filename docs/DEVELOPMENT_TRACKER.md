@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(payment,rating): locked-fare settlement, double-entry ledger, two-way ratings | live full-flow ✅ (wrong amount 400, split 4000+200/400/3600, ledger 4200=4200, both ratings → RATED) |
+| (this commit) | fix(negotiation): rider-accept claims the offering driver (`offered_by_driver_id`) | live geo-check ✅ (rider accepts driver quote → lock → start → trace) |
+| f8917e8 | feat(payment,rating): locked-fare settlement, double-entry ledger, two-way ratings | live full-flow ✅ (wrong amount 400, split 4000+200/400/3600, ledger 4200=4200, both ratings → RATED) |
 | b92a86d | feat(trip): lifecycle arrive/start(PIN)/complete/cancel + update-pickup | live full-flow ✅ (wrong PIN 401 / start OK, small move UNCHANGED, complete keeps locked fare) |
 | e415b81 | feat(booking,negotiation): idempotent booking create + bounded bargaining + price-lock accept | api tests ✅ (8) · live: create→above-cap 400→counter→accept locks ₹42 CONFIRMED, 2nd accept rejected ✅ |
 | 294a8bf | feat(identity): OTP login, JWT access + rotating refresh, auth guard | api tests ✅ (8) · live OTP→estimate→refresh-reuse-rejected→logout ✅ |
