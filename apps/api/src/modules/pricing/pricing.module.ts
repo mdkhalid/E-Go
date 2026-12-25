@@ -7,5 +7,6 @@ import { PricingService } from "./pricing.service.js";
 @Module({
   controllers: [PricingController],
   providers: [PricingService, TokenService, AuthGuard],
+  exports: [PricingService],
 })
 export class PricingModule {}

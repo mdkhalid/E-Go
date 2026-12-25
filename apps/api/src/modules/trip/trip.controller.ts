@@ -1,0 +1,73 @@
+import { Body, Controller, Get, Headers, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { ApiError, latLngSchema, vehicleTypeSchema } from "@e-go/shared";
+import { z } from "zod";
+import { AuthGuard, type AuthedRequest } from "../../shared/auth/auth.guard.js";
+import { BookingService } from "./booking.service.js";
+
+const pointSchema = latLngSchema.extend({
+  label: z.string().min(1),
+  landmark: z.string().optional(),
+  note: z.string().optional(),
+  accuracy_m: z.number().nonnegative().optional(),
+});
+
+const createBookingSchema = z.object({
+  city_id: z.string().uuid(),
+  vehicle_type: vehicleTypeSchema,
+  pickup: pointSchema,
+  dropoff: pointSchema,
+  distance_m: z.number().positive().optional(),
+  driver_id: z.string().uuid().optional(),
+});
+
+/** Booking creation + reads (LLD §2). Trip lifecycle actions land in the next slice. */
+@UseGuards(AuthGuard)
+@Controller("bookings")
+export class TripController {
+  constructor(private readonly bookings: BookingService) {}
+
+  @Post()
+  async create(
+    @Req() req: AuthedRequest,
+    @Body() body: unknown,
+    @Headers("idempotency-key") idempotencyKey?: string,
+  ) {
+    if (req.user.role !== "RIDER") {
+      throw new ApiError("FORBIDDEN", "Only riders can create bookings");
+    }
+    const parsed = createBookingSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new ApiError("VALIDATION_FAILED", parsed.error.issues.map((i) => i.message).join("; "));
+    }
+    const d = parsed.data;
+    return this.bookings.createBooking({
+      riderUserId: req.user.userId,
+      cityId: d.city_id,
+      vehicleType: d.vehicle_type,
+      pickup: {
+        lat: d.pickup.lat,
+        lng: d.pickup.lng,
+        label: d.pickup.label,
+        landmark: d.pickup.landmark,
+        note: d.pickup.note,
+        accuracyM: d.pickup.accuracy_m,
+      },
+      dropoff: {
+        lat: d.dropoff.lat,
+        lng: d.dropoff.lng,
+        label: d.dropoff.label,
+        landmark: d.dropoff.landmark,
+        note: d.dropoff.note,
+        accuracyM: d.dropoff.accuracy_m,
+      },
+      distanceM: d.distance_m,
+      driverId: d.driver_id,
+      idempotencyKey,
+    });
+  }
+
+  @Get(":id")
+  async get(@Req() req: AuthedRequest, @Param("id") id: string) {
+    return this.bookings.getBookingForParty(id, req.user);
+  }
+}

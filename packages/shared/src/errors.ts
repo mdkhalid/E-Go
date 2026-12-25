@@ -14,6 +14,7 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "NOT_FOUND"
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "OTP_INVALID"
   | "OTP_EXPIRED";
 

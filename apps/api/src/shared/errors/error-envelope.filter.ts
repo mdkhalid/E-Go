@@ -61,6 +61,8 @@ export class ErrorEnvelopeFilter implements ExceptionFilter {
         return HttpStatus.NOT_FOUND;
       case "UNAUTHORIZED":
         return HttpStatus.UNAUTHORIZED;
+      case "FORBIDDEN":
+        return HttpStatus.FORBIDDEN;
       case "RATE_LIMITED":
         return HttpStatus.TOO_MANY_REQUESTS;
       case "CONFIG_MISSING":
