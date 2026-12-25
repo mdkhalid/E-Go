@@ -12,8 +12,8 @@ Companion docs: [`STACK.md`](./STACK.md) §13 (Phase 0 scaffold), [`LLD.md`](./L
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Scaffold — monorepo, infra, shared core, API/admin/mobile shells, CI | 🔄 In progress |
-| 1 | Pilot MVP end-to-end (pricing → bargain → price-lock → trip → payment → rating, shadow route capture) | ⬜ Not started |
-| 2 | P1 features, own OD estimator graduates corridors, 2nd locality | ⬜ Not started |
+| 1 | Pilot MVP end-to-end (pricing → bargain → price-lock → trip → payment → rating, shadow route capture) | ✅ Done |
+| 2 | P1 features, own OD estimator graduates corridors, 2nd locality | 🔄 In progress |
 | 3 | Multi-city, self-hosted OSM routing, fleet/stand panel | ⬜ Not started |
 
 Legend: ⬜ todo · 🔄 in progress · ✅ done · ⏸ blocked (note reason)
@@ -132,10 +132,14 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 1 complete: rider places + KYC onboarding ✅, history/rebook ✅, admin finance (dashboard + assumptions + payments config + simulator) ✅.
+Phase 2: P1 features (favourites, recurring trips, wallet, trust aggregation, report/block).
 
-Remaining in Phase 1 / launch gate:
-- Trust aggregation + reports (Phase 2) — rider/driver trust scores, report/block workflow
+✅ Rider favoutrite places (toggle + default) — `GET/POST /riders/me/favourites`
+✅ Scheduled/recurring trips — `POST/GET /riders/me/scheduled-trips`
+✅ Wallet (credit/debit, get-or-create) — `GET/POST /wallet/:owner_id/:owner_role`
+✅ Trust aggregation + report/block — driver trust score weighted blend, recompute on report
+
+Remaining in Phase 2 / launch gate:
 - ADR-5: geo provider permitting route-result storage/caching — legal/terms check before `route_snapshots` retention
 - Self-hosted OSM routing + map-matching (LLD §10 Phase C) — Phase 3
 

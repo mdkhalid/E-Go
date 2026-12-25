@@ -219,6 +219,19 @@ model RiderProfile {
   @@map("rider_profiles")
 }
 
+model Wallet {
+  id               String     @id @default(uuid()) @db.Uuid
+  ownerId          String     @map("owner_id") @db.Uuid
+  ownerRole        UserRole   @map("owner_role")
+  balancePaise     BigInt     @default(0) @map("balance_paise")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  @@unique([ownerId, ownerRole])
+
+  @@map("wallets")
+}
+
 model RiderPlace {
   id           String     @id @default(uuid()) @db.Uuid
   riderId      String     @map("rider_id") @db.Uuid
@@ -228,6 +241,7 @@ model RiderPlace {
   addressLabel String     @map("address_label")
   landmark     String?
   isDefault    Boolean    @default(false) @map("is_default")
+  isFavourite  Boolean    @default(false) @map("is_favourite")
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
 
@@ -400,6 +414,31 @@ model Booking {
   @@index([driverId, createdAt(sort: Desc)])
   @@index([cityId, status])
   @@map("bookings")
+}
+
+model ScheduledTrip {
+  id                  String     @id @default(uuid()) @db.Uuid
+  riderId             String     @map("rider_id") @db.Uuid
+  cityId              String     @map("city_id") @db.Uuid
+  vehicleType         VehicleType @map("vehicle_type")
+  pickupLat           Float
+  pickupLng           Float
+  pickupLabel         String     @map("pickup_label")
+  dropoffLat          Float
+  dropoffLng          Float
+  dropoffLabel        String?    @map("dropoff_label")
+  recurring           String?    @map("recurring") // e.g. "daily", "weekly", "monthly"
+  startAt             DateTime
+  endAt               DateTime?
+  status              String     @default("ACTIVE") @map("status") // ACTIVE, PAUSED, COMPLETED, CANCELLED
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  rider   RiderProfile @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  city    City           @relation(fields: [cityId], references: [id])
+
+  @@index([riderId])
+  @@map("scheduled_trips")
 }
 
 model Negotiation {
