@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Headers, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Query, Param, Req, UseGuards, Headers } from "@nestjs/common";
 import { ApiError, latLngSchema, vehicleTypeSchema } from "@e-go/shared";
 import { z } from "zod";
 import { AuthGuard, type AuthedRequest } from "../../shared/auth/auth.guard.js";
 import { BookingService } from "./booking.service.js";
+import { HistoryService } from "./history.service.js";
+import { RebookService } from "./rebook.service.js";
 
 const pointSchema = latLngSchema.extend({
   label: z.string().min(1),
@@ -20,11 +22,15 @@ const createBookingSchema = z.object({
   driver_id: z.string().uuid().optional(),
 });
 
-/** Booking creation + reads (LLD §2). Trip lifecycle actions land in the next slice. */
+/** Booking creation + reads (LLD §2). Trip lifecycle + history + rebook. */
 @UseGuards(AuthGuard)
 @Controller("bookings")
 export class TripController {
-  constructor(private readonly bookings: BookingService) {}
+  constructor(
+    private readonly bookings: BookingService,
+    private readonly historySvc: HistoryService,
+    private readonly rebookSvc: RebookService,
+  ) {}
 
   @Post()
   async create(
@@ -148,5 +154,26 @@ export class TripController {
       accuracyM: p.accuracy_m,
       distanceM: p.distance_m,
     });
+  }
+
+  @Get("history")
+  async history(@Req() req: AuthedRequest, @Query() query: Record<string, unknown>) {
+    // Normalize Nest @Query types to match the HistoryService signature
+    // (exactOptionalPropertyTypes makes ? ≠ undefined in TypeScript).
+    const cursor = (query as any).cursor;
+    const from = (query as any).from;
+    const to = (query as any).to;
+    const limit = (query as any).limit ? Number(query.limit) : undefined;
+    return this.historySvc.listForUser(req.user.userId, req.user.role as "RIDER" | "DRIVER", {
+      cursor,
+      from,
+      to,
+      limit,
+    });
+  }
+
+  @Post(":id/rebook")
+  async rebook(@Req() req: AuthedRequest, @Param("id") id: string) {
+    return this.rebookSvc.rebook(id, req.user.userId);
   }
 }

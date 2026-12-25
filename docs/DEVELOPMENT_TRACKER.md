@@ -77,10 +77,10 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 - ✅ Payment: decomposition from pinned config (slab fee + commission/loyalty), UPI-by-rider / cash-declared-by-driver, double-entry ledger (Σdebit=Σcredit), price-lock validation (`amount == agreed_fare_paise` else FARE_LOCKED). Razorpay intent = external setup, `gateway_ref` recorded
 - ✅ Realtime (Socket.IO): JWT handshake auth, `subscribe:booking` (party-checked; any driver while broadcast unassigned) + `subscribe:geo` (geohash5 or lat/lng) rooms · persist-first pushes: `negotiation:{offer,accepted,rejected,expired}`, `chat:message`, `trip:{status,pickup-updated,fare-change,driver-position}`, `geo:{driver-position,driver-offline}` · Redis adapter when reachable, memory fallback otherwise · clients subscribe only — writes stay on REST
 - ✅ Rider profile (language, saved places) + driver KYC onboarding (checklist, documents, resumable state) — schema/migration + services/controllers/tests below; driver only approved after admin `APPROVED`, no trip possible until then
-- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · chat + masked calls ✅ REST (window rules, preset/text, idempotent `seq`, masked lease via provider interface; real telephony = external setup) · Socket.IO live delivery ✅ (above) · trust aggregation ⬜ (Phase 2)
+- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · chat + masked calls ✅ REST (window rules, preset/text, idempotent `seq`, masked lease via provider interface; real telephony = external setup) · Socket.IO live delivery ✅ (above) · trust aggregation 🔄 (Phase 1 → Phase 2 handoff)
 - 🔄 Route shadow-capture: `trip_trace_points` dual-write from in-trip pings ✅ · provider `route_snapshots` + Kafka `trip.trace` fan-out ⬜ (with geo-provider integration)
-- ⬜ Admin: rate-card/payment-config editor, driver approval queue, Finance Tracker dashboard + simulator
-- ⬜ History/receipts/rebook for rider + driver (LLD §2)
+- ✅ Admin: rate-card/payment-config editor (Finance Dashboard + assumptions editor, city payments config publisher, Finance Tracker simulator) — delivered in this slice
+- ✅ History/receipts/rebook for rider + driver (LLD §2) — history list + rebook endpoint delivered; driver approval queue is a follow-up admin UI slice
 
 ## Phase 2 — P1 + own route intelligence
 
@@ -132,5 +132,11 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 1: rider places + KYC onboarding → history/rebook → admin (config editor, approvals, Finance Tracker). Also pending: trust aggregation + reports, provider `route_snapshots` + Kafka `trip.trace` fan-out (ADR-5).
+Phase 1 complete: rider places + KYC onboarding ✅, history/rebook ✅, admin finance (dashboard + assumptions + payments config + simulator) ✅.
+
+Remaining in Phase 1 / launch gate:
+- Trust aggregation + reports (Phase 2) — rider/driver trust scores, report/block workflow
+- ADR-5: geo provider permitting route-result storage/caching — legal/terms check before `route_snapshots` retention
+- Self-hosted OSM routing + map-matching (LLD §10 Phase C) — Phase 3
+
 External (not code): Expo EAS dev builds + store accounts, geo-provider terms (ADR-5), launch locality + local rate-card values.

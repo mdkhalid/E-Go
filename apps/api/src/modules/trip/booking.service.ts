@@ -12,6 +12,7 @@ import {
 import { PricingService } from "../pricing/pricing.service.js";
 import { PrismaService } from "../../shared/prisma/prisma.service.js";
 import { RealtimeEvents, RealtimeService } from "../../shared/realtime/realtime.service.js";
+import { RealtimeEvents as RE } from "../../shared/realtime/realtime.service.js";
 
 /** Bargain limits (LLD §4 product bounds). Per-city config replaces these defaults in a later slice. */
 export const DEFAULT_NEGOTIATION_CONFIG = {
@@ -177,6 +178,23 @@ export class BookingService {
     if (!booking) throw new ApiError("NOT_FOUND", "Booking not found");
     this.assertParty(booking, user);
     return booking;
+  }
+
+  /** Expose pricing.estimate for use by other services (e.g. rebook). */
+  async estimate(input: {
+    cityId: string;
+    vehicleType: VehicleType;
+    pickup: { lat: number; lng: number; label: string; landmark?: string | undefined; note?: string | undefined; accuracy_m?: number | undefined };
+    dropoff: { lat: number; lng: number; label: string; landmark?: string | undefined; note?: string | undefined; accuracy_m?: number | undefined };
+    distanceM?: number | undefined;
+  }): Promise<{ sfpPaise: number; bandLowPaise: number; bandHighPaise: number; distanceM: number }> {
+    return this.pricing.estimate({
+      cityId: input.cityId,
+      vehicleType: input.vehicleType,
+      pickup: input.pickup,
+      dropoff: input.dropoff,
+      distanceM: input.distanceM,
+    });
   }
 
   private assertTransition(actual: string, allowed: readonly string[], action: string): void {
