@@ -75,7 +75,7 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 - ✅ Negotiation: offers/accept/reject (band + monotonic + round/60s rules via shared), locking transaction (conditional driver claim + fare lock), message `seq`, GET re-sync — live-verified
 - ✅ Trip: booking create (idempotent, pins versions) + read · lifecycle arrive/start(PIN)/complete/cancel · update-pickup ≤300m UNCHANGED + pre-lock re-estimate · governed fare-change handshake (destination change + post-lock pickup relock: propose → other party accept/reject, 120s expiry; fare moves only on accept)
 - ✅ Payment: decomposition from pinned config (slab fee + commission/loyalty), UPI-by-rider / cash-declared-by-driver, double-entry ledger (Σdebit=Σcredit), price-lock validation (`amount == agreed_fare_paise` else FARE_LOCKED). Razorpay intent = external setup, `gateway_ref` recorded
-- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · trust-score aggregation, chat + masked-number calls (LLD §7A), reports ⬜
+- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · chat + masked calls ✅ REST (window rules, preset/text, idempotent `seq`, masked lease via provider interface; real telephony = external setup) · trust aggregation, reports, Socket.IO live delivery ⬜
 - 🔄 Route shadow-capture: `trip_trace_points` dual-write from in-trip pings ✅ · provider `route_snapshots` + Kafka `trip.trace` fan-out ⬜ (with geo-provider integration)
 - ⬜ Admin: rate-card/payment-config editor, driver approval queue, Finance Tracker dashboard + simulator
 - ⬜ History/receipts/rebook for rider + driver (LLD §2)
@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(trip): governed fare-change handshake (destination + pickup relock) | live ✅ (self-accept 403, reject keeps ₹42, accept relocks ₹47/₹55, old-amount pay 400) |
+| (this commit) | feat(comms): in-app chat + masked-number calls with access window | api tests ✅ (13) · live ✅ (pre-confirm 400, preset/text/idempotent seq, call lease reuse, grace chat) |
+| 41d0d99 | feat(trip): governed fare-change handshake (destination + pickup relock) | live ✅ (self-accept 403, reject keeps ₹42, accept relocks ₹47/₹55, old-amount pay 400) |
 | b10a6fa | feat(geo): Redis presence, nearby ranking, in-trip trace dual-write | api tests ✅ (10) · live: nearby 740m/1km, trace saved, offline → empty ✅ |
 | dbc0435 | fix(negotiation): rider-accept claims the offering driver (`offered_by_driver_id`) | live geo-check ✅ (rider accepts driver quote → lock → start → trace) |
 | f8917e8 | feat(payment,rating): locked-fare settlement, double-entry ledger, two-way ratings | live full-flow ✅ (wrong amount 400, split 4000+200/400/3600, ledger 4200=4200, both ratings → RATED) |
@@ -129,5 +130,5 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 1: chat + masked calls (access window rules) → rider places + KYC onboarding → history/rebook → admin (config editor, approvals, Finance Tracker).
+Phase 1: Socket.IO realtime (negotiation/chat/geo rooms) → rider places + KYC onboarding → history/rebook → admin (config editor, approvals, Finance Tracker).
 External (not code): Expo EAS dev builds + store accounts, geo-provider terms (ADR-5), launch locality + local rate-card values.

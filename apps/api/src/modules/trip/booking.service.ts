@@ -222,6 +222,7 @@ export class BookingService {
       where: { id: bookingId },
       data: {
         status: "COMPLETED",
+        completedAt: new Date(),
         actualDistanceM: actual.distanceM ?? null,
         actualDurationS: actual.durationS ?? null,
       },

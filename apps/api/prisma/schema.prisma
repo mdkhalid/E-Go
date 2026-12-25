@@ -327,6 +327,7 @@ model Booking {
   status                BookingStatus @default(REQUESTED)
   agreedFarePaise       BigInt?       @map("agreed_fare_paise")
   fareLockedAt          DateTime?     @map("fare_locked_at")
+  completedAt           DateTime?     @map("completed_at")
   sfpPaise              BigInt?       @map("sfp_paise")
   rateCardVersion       Int?          @map("rate_card_version")
   paymentConfigVersion  Int?          @map("payment_config_version")

@@ -9,6 +9,7 @@ export interface EnvConfig {
   jwtRefreshSecret: string;
   jwtAccessTtlSeconds: number;
   jwtRefreshTtlSeconds: number;
+  maskedNumberPool: string[];
 }
 
 const DEV_ONLY_SECRET = "dev-only-secret-change-in-real-env";
@@ -34,5 +35,6 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): EnvConfig {
     jwtRefreshSecret: jwtRefreshSecret || DEV_ONLY_SECRET,
     jwtAccessTtlSeconds: Number(env.JWT_ACCESS_TTL_SECONDS ?? 900),
     jwtRefreshTtlSeconds: Number(env.JWT_REFRESH_TTL_SECONDS ?? 2592000),
+    maskedNumberPool: (env.MASKED_NUMBER_POOL ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   };
 }
