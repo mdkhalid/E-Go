@@ -70,4 +70,55 @@ export class TripController {
   async get(@Req() req: AuthedRequest, @Param("id") id: string) {
     return this.bookings.getBookingForParty(id, req.user);
   }
+
+  @Post(":id/arrive")
+  async arrive(@Req() req: AuthedRequest, @Param("id") id: string) {
+    return this.bookings.arrive(id, req.user);
+  }
+
+  @Post(":id/start")
+  async start(@Req() req: AuthedRequest, @Param("id") id: string, @Body() body: unknown) {
+    const parsed = z.object({ pin: z.string().min(4).max(8) }).safeParse(body);
+    if (!parsed.success) throw new ApiError("VALIDATION_FAILED", "pin is required");
+    return this.bookings.start(id, req.user, parsed.data.pin);
+  }
+
+  @Post(":id/complete")
+  async complete(@Req() req: AuthedRequest, @Param("id") id: string, @Body() body: unknown) {
+    const parsed = z
+      .object({
+        actual_distance_m: z.number().int().nonnegative().optional(),
+        actual_duration_s: z.number().int().nonnegative().optional(),
+      })
+      .optional()
+      .safeParse(body ?? {});
+    if (!parsed.success) throw new ApiError("VALIDATION_FAILED", parsed.error.issues.map((i) => i.message).join("; "));
+    return this.bookings.complete(id, req.user, {
+      distanceM: parsed.data?.actual_distance_m,
+      durationS: parsed.data?.actual_duration_s,
+    });
+  }
+
+  @Post(":id/cancel")
+  async cancel(@Req() req: AuthedRequest, @Param("id") id: string) {
+    return this.bookings.cancel(id, req.user);
+  }
+
+  @Post(":id/update-pickup")
+  async updatePickup(@Req() req: AuthedRequest, @Param("id") id: string, @Body() body: unknown) {
+    const parsed = z
+      .object({ pickup: pointSchema.extend({ distance_m: z.number().positive().optional() }) })
+      .safeParse(body);
+    if (!parsed.success) throw new ApiError("VALIDATION_FAILED", parsed.error.issues.map((i) => i.message).join("; "));
+    const p = parsed.data.pickup;
+    return this.bookings.updatePickup(id, req.user, {
+      lat: p.lat,
+      lng: p.lng,
+      label: p.label,
+      landmark: p.landmark,
+      note: p.note,
+      accuracyM: p.accuracy_m,
+      distanceM: p.distance_m,
+    });
+  }
 }

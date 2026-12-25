@@ -1,5 +1,13 @@
 import { Injectable } from "@nestjs/common";
-import { ApiError, validatePaymentConfig, type CityPaymentConfig, type Paise, type VehicleType } from "@e-go/shared";
+import { createHash, randomInt } from "node:crypto";
+import {
+  ApiError,
+  haversineM,
+  validatePaymentConfig,
+  type CityPaymentConfig,
+  type Paise,
+  type VehicleType,
+} from "@e-go/shared";
 import { PricingService } from "../pricing/pricing.service.js";
 import { PrismaService } from "../../shared/prisma/prisma.service.js";
 
@@ -82,6 +90,9 @@ export class BookingService {
     const negotiationExpiresAt = new Date(
       Date.now() + DEFAULT_NEGOTIATION_CONFIG.windowSeconds * 1000,
     );
+    // Trip-start PIN (LLD §6): rider reads it to the driver at pickup. Only the hash is stored.
+    const tripPin = String(randomInt(0, 10_000)).padStart(4, "0");
+    const tripPinHash = createHash("sha256").update(tripPin).digest("hex");
 
     const booking = await this.prisma.$transaction(async (tx) => {
       const created = await tx.booking.create({
@@ -108,6 +119,7 @@ export class BookingService {
           paymentConfigVersion: paymentConfig.version,
           source: input.driverId ? "DIRECT" : "BROADCAST",
           idempotencyKey: input.idempotencyKey ?? null,
+          tripPinHash,
           negotiation: { create: { status: "OPEN", roundNo: 0, expiresAt: negotiationExpiresAt } },
         },
         include: { negotiation: true },
@@ -117,6 +129,7 @@ export class BookingService {
 
     return {
       ...this.toPublic(booking),
+      trip_pin: tripPin,
       estimate: {
         sfpPaise: estimate.sfpPaise,
         bandLowPaise: estimate.bandLowPaise,
@@ -139,6 +152,185 @@ export class BookingService {
       ...this.toPublic(booking),
       negotiationId: booking.negotiation?.id ?? null,
       negotiationStatus: booking.negotiation?.status ?? null,
+    };
+  }
+
+  /** Price-lock enforcement (LLD §3): once a fare is agreed it can never be edited. */
+  assertFareUnchanged(booking: { agreedFarePaise: bigint | null }): void {
+    if (booking.agreedFarePaise !== null) {
+      throw new ApiError("FARE_LOCKED", "Fare is locked — it cannot be changed after agreement");
+    }
+  }
+
+  static hashTripPin(pin: string): string {
+    return createHash("sha256").update(pin).digest("hex");
+  }
+
+  private async loadBookingForAction(bookingId: string, user: { userId: string; role: string }) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { rider: true, driver: true },
+    });
+    if (!booking) throw new ApiError("NOT_FOUND", "Booking not found");
+    this.assertParty(booking, user);
+    return booking;
+  }
+
+  private assertTransition(actual: string, allowed: readonly string[], action: string): void {
+    if (!allowed.includes(actual)) {
+      throw new ApiError("VALIDATION_FAILED", `Cannot ${action} a booking in status ${actual}`);
+    }
+  }
+
+  /** Driver reached the pickup pin (proximity advisory lands with geo presence). */
+  async arrive(bookingId: string, user: { userId: string; role: string }) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    if (user.role !== "DRIVER") throw new ApiError("FORBIDDEN", "Only the assigned driver can mark arrival");
+    this.assertTransition(booking.status, ["CONFIRMED"], "mark arrival for");
+    const updated = await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: { status: "DRIVER_ARRIVED" },
+    });
+    return { id: updated.id, status: updated.status };
+  }
+
+  /** Start the trip with the rider's PIN (LLD §6). */
+  async start(bookingId: string, user: { userId: string; role: string }, pin: string) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    if (user.role !== "DRIVER") throw new ApiError("FORBIDDEN", "Only the assigned driver can start the trip");
+    this.assertTransition(booking.status, ["CONFIRMED", "DRIVER_ARRIVED"], "start");
+    if (!booking.tripPinHash || BookingService.hashTripPin(pin) !== booking.tripPinHash) {
+      throw new ApiError("UNAUTHORIZED", "Invalid trip PIN");
+    }
+    const updated = await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: { status: "IN_PROGRESS" },
+    });
+    return { id: updated.id, status: updated.status };
+  }
+
+  async complete(
+    bookingId: string,
+    user: { userId: string; role: string },
+    actual: { distanceM?: number | undefined; durationS?: number | undefined },
+  ) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    if (user.role !== "DRIVER") throw new ApiError("FORBIDDEN", "Only the assigned driver can complete the trip");
+    this.assertTransition(booking.status, ["IN_PROGRESS"], "complete");
+    const updated = await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: {
+        status: "COMPLETED",
+        actualDistanceM: actual.distanceM ?? null,
+        actualDurationS: actual.durationS ?? null,
+      },
+    });
+    // Fare stays exactly the locked amount whatever the actual distance was (price lock).
+    return { id: updated.id, status: updated.status, agreedFarePaise: Number(updated.agreedFarePaise) };
+  }
+
+  async cancel(bookingId: string, user: { userId: string; role: string }) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    this.assertTransition(
+      booking.status,
+      ["REQUESTED", "NEGOTIATING", "CONFIRMED", "DRIVER_ARRIVED"],
+      "cancel",
+    );
+    const cancelledStatus = user.role === "RIDER" ? "CANCELLED_BY_RIDER" : "CANCELLED_BY_DRIVER";
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // An open negotiation dies with the booking.
+      await tx.negotiation.updateMany({
+        where: { bookingId, status: "OPEN" },
+        data: { status: "EXPIRED" },
+      });
+      return tx.booking.update({ where: { id: bookingId }, data: { status: cancelledStatus } });
+    });
+    return { id: updated.id, status: updated.status };
+  }
+
+  /**
+   * Rider re-pins pickup before driver arrival (LLD §3 rule 4):
+   * ≤ tolerance → fare UNCHANGED; pre-lock big move → re-estimate;
+   * post-lock big move → RELOCK_REQUIRED with a new estimate (driver-accept
+   * handshake lands with destination-change re-lock; nothing mutates meanwhile).
+   */
+  async updatePickup(
+    bookingId: string,
+    user: { userId: string; role: string },
+    pickup: BookingPointInput & { distanceM?: number | undefined },
+  ) {
+    const booking = await this.loadBookingForAction(bookingId, user);
+    if (user.role !== "RIDER") throw new ApiError("FORBIDDEN", "Only the rider can update pickup");
+    this.assertTransition(booking.status, ["REQUESTED", "NEGOTIATING", "CONFIRMED"], "update pickup for");
+
+    const moveM = haversineM(
+      { lat: booking.pickupLat, lng: booking.pickupLng },
+      { lat: pickup.lat, lng: pickup.lng },
+    );
+    const TOLERANCE_M = 300; // LLD §3 default; moves to per-city config (config:city) later.
+    const pointData = {
+      pickupLat: pickup.lat,
+      pickupLng: pickup.lng,
+      pickupLabel: pickup.label,
+      pickupLandmark: pickup.landmark ?? null,
+      pickupNote: pickup.note ?? null,
+      pickupAccuracyM: pickup.accuracyM ?? null,
+    };
+
+    if (moveM <= TOLERANCE_M) {
+      const updated = await this.prisma.booking.update({ where: { id: bookingId }, data: pointData });
+      return { fare_action: "UNCHANGED" as const, move_m: Math.round(moveM), booking: this.toPublic(updated) };
+    }
+
+    if (booking.status === "CONFIRMED") {
+      // Locked fare: do not mutate anything — surface RELOCK_REQUIRED for the
+      // governed driver-accept handshake (fare only changes via that path).
+      const estimate = await this.pricing.estimate({
+        cityId: booking.cityId,
+        vehicleType: booking.vehicleType,
+        pickup: { lat: pickup.lat, lng: pickup.lng },
+        dropoff: { lat: booking.dropoffLat, lng: booking.dropoffLng },
+        distanceM: pickup.distanceM,
+      });
+      return {
+        fare_action: "RELOCK_REQUIRED" as const,
+        move_m: Math.round(moveM),
+        estimate: {
+          sfpPaise: estimate.sfpPaise,
+          bandLowPaise: estimate.bandLowPaise,
+          bandHighPaise: estimate.bandHighPaise,
+          distanceM: estimate.distanceM,
+        },
+      };
+    }
+
+    // Not locked yet: moving a pin before confirmation simply re-estimates (LLD §3 rule 2).
+    const estimate = await this.pricing.estimate({
+      cityId: booking.cityId,
+      vehicleType: booking.vehicleType,
+      pickup: { lat: pickup.lat, lng: pickup.lng },
+      dropoff: { lat: booking.dropoffLat, lng: booking.dropoffLng },
+      distanceM: pickup.distanceM,
+    });
+    const updated = await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: {
+        ...pointData,
+        bookedDistanceM: estimate.distanceM,
+        sfpPaise: BigInt(estimate.sfpPaise),
+        rateCardVersion: estimate.rateCardVersion,
+      },
+    });
+    return {
+      fare_action: "RE_ESTIMATED" as const,
+      move_m: Math.round(moveM),
+      estimate: {
+        sfpPaise: estimate.sfpPaise,
+        bandLowPaise: estimate.bandLowPaise,
+        bandHighPaise: estimate.bandHighPaise,
+        distanceM: estimate.distanceM,
+      },
+      booking: this.toPublic(updated),
     };
   }
 
@@ -193,7 +385,11 @@ export class BookingService {
       if (typeof v === "bigint") return Number(v);
       if (Array.isArray(v)) return v.map(convert);
       if (v !== null && typeof v === "object" && !(v instanceof Date)) {
-        return Object.fromEntries(Object.entries(v).map(([k, val]) => [k, convert(val)]));
+        return Object.fromEntries(
+          Object.entries(v)
+            .filter(([k]) => k !== "tripPinHash")
+            .map(([k, val]) => [k, convert(val)]),
+        );
       }
       return v;
     };

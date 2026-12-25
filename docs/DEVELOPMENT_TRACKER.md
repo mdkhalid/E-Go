@@ -73,7 +73,7 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 - ⬜ Geo: presence pings (Redis GEO), nearby search, ranking (LLD §5)
 - 🔄 Pricing: `POST /pricing/estimate` live from DB rate cards (breakdown + band; provided distance or great-circle ×1.3 fallback). Own-estimator/provider distance resolution lands with geo/route slices
 - ✅ Negotiation: offers/accept/reject (band + monotonic + round/60s rules via shared), locking transaction (conditional driver claim + fare lock), message `seq`, GET re-sync — live-verified
-- 🔄 Trip: booking create (idempotent, pins rate-card/payment-config versions) + read ✅ · lifecycle (start/complete/cancel), price-lock guard on mutations, update-pickup, destination-change re-lock ⬜ next slice
+- 🔄 Trip: booking create (idempotent, pins versions) + read ✅ · lifecycle arrive/start(PIN)/complete/cancel ✅ · update-pickup ≤300m UNCHANGED + pre-lock re-estimate ✅ · destination-change + post-lock RELOCK_REQUIRED driver-accept handshake ⬜ next slice
 - ⬜ Payment: decomposition from pinned config, UPI/cash ledger, price-lock validation (`amount == agreed_fare_paise`)
 - ⬜ Rating/trust, chat + masked-number calls (window rules, LLD §7A), reports
 - ⬜ Route shadow-capture: `route_snapshots` + `trip_trace_points` dual-write (LLD §10 Phase A)
@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(booking,negotiation): idempotent booking create + bounded bargaining + price-lock accept | api tests ✅ (8) · live: create→above-cap 400→counter→accept locks ₹42 CONFIRMED, 2nd accept rejected ✅ |
+| (this commit) | feat(trip): lifecycle arrive/start(PIN)/complete/cancel + update-pickup | live full-flow ✅ (wrong PIN 401 / start OK, small move UNCHANGED, complete keeps locked fare) |
+| e415b81 | feat(booking,negotiation): idempotent booking create + bounded bargaining + price-lock accept | api tests ✅ (8) · live: create→above-cap 400→counter→accept locks ₹42 CONFIRMED, 2nd accept rejected ✅ |
 | 294a8bf | feat(identity): OTP login, JWT access + rotating refresh, auth guard | api tests ✅ (8) · live OTP→estimate→refresh-reuse-rejected→logout ✅ |
 | d8e9e34 | feat(pricing): estimate endpoint from DB rate cards | unit tests ✅ (5 api) · live POST returns LLD example (SFP 3900, band 3315–4680) ✅ |
 | f762673 | feat(db): idempotent seed from local-only config | `npm run db:seed` ×2 ✅ counts stable (1 city / 3 rate cards / 1 payment config / 2 users) |
