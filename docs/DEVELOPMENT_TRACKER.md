@@ -74,8 +74,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 - 🔄 Pricing: `POST /pricing/estimate` live from DB rate cards (breakdown + band; provided distance or great-circle ×1.3 fallback). Own-estimator/provider distance resolution lands with geo/route slices
 - ✅ Negotiation: offers/accept/reject (band + monotonic + round/60s rules via shared), locking transaction (conditional driver claim + fare lock), message `seq`, GET re-sync — live-verified
 - 🔄 Trip: booking create (idempotent, pins versions) + read ✅ · lifecycle arrive/start(PIN)/complete/cancel ✅ · update-pickup ≤300m UNCHANGED + pre-lock re-estimate ✅ · destination-change + post-lock RELOCK_REQUIRED driver-accept handshake ⬜ next slice
-- ⬜ Payment: decomposition from pinned config, UPI/cash ledger, price-lock validation (`amount == agreed_fare_paise`)
-- ⬜ Rating/trust, chat + masked-number calls (window rules, LLD §7A), reports
+- ✅ Payment: decomposition from pinned config (slab fee + commission/loyalty), UPI-by-rider / cash-declared-by-driver, double-entry ledger (Σdebit=Σcredit), price-lock validation (`amount == agreed_fare_paise` else FARE_LOCKED). Razorpay intent = external setup, `gateway_ref` recorded
+- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · trust-score aggregation, chat + masked-number calls (LLD §7A), reports ⬜
 - ⬜ Route shadow-capture: `route_snapshots` + `trip_trace_points` dual-write (LLD §10 Phase A)
 - ⬜ Admin: rate-card/payment-config editor, driver approval queue, Finance Tracker dashboard + simulator
 - ⬜ History/receipts/rebook for rider + driver (LLD §2)
@@ -100,7 +100,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | Commit | Subject | Verification |
 |---|---|---|
-| (this commit) | feat(trip): lifecycle arrive/start(PIN)/complete/cancel + update-pickup | live full-flow ✅ (wrong PIN 401 / start OK, small move UNCHANGED, complete keeps locked fare) |
+| (this commit) | feat(payment,rating): locked-fare settlement, double-entry ledger, two-way ratings | live full-flow ✅ (wrong amount 400, split 4000+200/400/3600, ledger 4200=4200, both ratings → RATED) |
+| b92a86d | feat(trip): lifecycle arrive/start(PIN)/complete/cancel + update-pickup | live full-flow ✅ (wrong PIN 401 / start OK, small move UNCHANGED, complete keeps locked fare) |
 | e415b81 | feat(booking,negotiation): idempotent booking create + bounded bargaining + price-lock accept | api tests ✅ (8) · live: create→above-cap 400→counter→accept locks ₹42 CONFIRMED, 2nd accept rejected ✅ |
 | 294a8bf | feat(identity): OTP login, JWT access + rotating refresh, auth guard | api tests ✅ (8) · live OTP→estimate→refresh-reuse-rejected→logout ✅ |
 | d8e9e34 | feat(pricing): estimate endpoint from DB rate cards | unit tests ✅ (5 api) · live POST returns LLD example (SFP 3900, band 3315–4680) ✅ |
@@ -125,5 +126,5 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 1: trip lifecycle (start/complete/cancel + update-pickup) → payment/ledger → rating → Redis geo presence → chat/masked calls → shadow route capture → admin features/history.
+Phase 1: Redis geo presence + nearby → destination-change/re-lock handshake → chat/masked calls → shadow route capture (traces from geo pings) → rider places/KYC onboarding → admin features/history/rebook.
 External (not code): Expo EAS dev builds + store accounts, geo-provider terms (ADR-5), launch locality + local rate-card values.
