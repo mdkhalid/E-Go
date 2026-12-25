@@ -76,7 +76,8 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 - ✅ Trip: booking create (idempotent, pins versions) + read · lifecycle arrive/start(PIN)/complete/cancel · update-pickup ≤300m UNCHANGED + pre-lock re-estimate · governed fare-change handshake (destination change + post-lock pickup relock: propose → other party accept/reject, 120s expiry; fare moves only on accept)
 - ✅ Payment: decomposition from pinned config (slab fee + commission/loyalty), UPI-by-rider / cash-declared-by-driver, double-entry ledger (Σdebit=Σcredit), price-lock validation (`amount == agreed_fare_paise` else FARE_LOCKED). Razorpay intent = external setup, `gateway_ref` recorded
 - ✅ Realtime (Socket.IO): JWT handshake auth, `subscribe:booking` (party-checked; any driver while broadcast unassigned) + `subscribe:geo` (geohash5 or lat/lng) rooms · persist-first pushes: `negotiation:{offer,accepted,rejected,expired}`, `chat:message`, `trip:{status,pickup-updated,fare-change,driver-position}`, `geo:{driver-position,driver-offline}` · Redis adapter when reachable, memory fallback otherwise · clients subscribe only — writes stay on REST
-- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · chat + masked calls ✅ REST (window rules, preset/text, idempotent `seq`, masked lease via provider interface; real telephony = external setup) · Socket.IO live delivery ✅ (above) · trust aggregation, reports ⬜
+- ✅ Rider profile (language, saved places) + driver KYC onboarding (checklist, documents, resumable state) — schema/migration + services/controllers/tests below; driver only approved after admin `APPROVED`, no trip possible until then
+- 🔄 Rating: two-way post-trip ratings ✅ (both rated → RATED) · chat + masked calls ✅ REST (window rules, preset/text, idempotent `seq`, masked lease via provider interface; real telephony = external setup) · Socket.IO live delivery ✅ (above) · trust aggregation ⬜ (Phase 2)
 - 🔄 Route shadow-capture: `trip_trace_points` dual-write from in-trip pings ✅ · provider `route_snapshots` + Kafka `trip.trace` fan-out ⬜ (with geo-provider integration)
 - ⬜ Admin: rate-card/payment-config editor, driver approval queue, Finance Tracker dashboard + simulator
 - ⬜ History/receipts/rebook for rider + driver (LLD §2)
@@ -94,7 +95,6 @@ launch locality + local rate cards + `city_payment_configs` values from the loca
 
 | ADR | Question | Needed by | Status |
 |---|---|---|---|
-| ADR-2 (STACK §12) | Prisma vs Drizzle | Phase 1 DB schema | ✅ Decided: **Prisma** (2026-12-24) — migrations/team familiarity; PostGIS via `$queryRaw` |
 | ADR-5 (STACK §12) | Geo provider permitting route-result storage/caching | Before relying on `route_snapshots` retention | ⬜ Open — legal/terms check is a launch gate |
 
 ## Commit log (newest first)
