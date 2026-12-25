@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ApiError, haversineM, type VehicleType } from "@e-go/shared";
 import { PrismaService } from "../../shared/prisma/prisma.service.js";
+import { RealtimeEvents, RealtimeService } from "../../shared/realtime/realtime.service.js";
 import { RedisService } from "../../shared/redis/redis.service.js";
 
 const PRESENCE_TTL_SECONDS = 35; // pings refresh every 5–10s on duty; stale >30s dropped (LLD §5)
@@ -43,6 +44,7 @@ export class GeoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   private geoKey(cityId: string, vehicleType: string): string {
@@ -73,6 +75,10 @@ export class GeoService {
       await redis.zrem(key, driver.id);
       await redis.del(this.presenceKey(driver.id));
       await this.prisma.driver.update({ where: { id: driver.id }, data: { isOnline: false } });
+      this.realtime.emitToGeoPoint(input.lat, input.lng, RealtimeEvents.DRIVER_OFFLINE, {
+        driverId: driver.id,
+        at: new Date().toISOString(),
+      });
       return { driverId: driver.id, status: "OFFLINE" as const };
     }
 
@@ -112,6 +118,19 @@ export class GeoService {
         });
         tracePointSaved = true;
       }
+    }
+
+    const position = {
+      driverId: driver.id,
+      lat: input.lat,
+      lng: input.lng,
+      heading: input.heading ?? null,
+      speedMps: input.speedMps ?? null,
+      at: new Date().toISOString(),
+    };
+    this.realtime.emitToGeoPoint(input.lat, input.lng, RealtimeEvents.DRIVER_POSITION, position);
+    if (input.bookingId && tracePointSaved) {
+      this.realtime.emitToBooking(input.bookingId, RealtimeEvents.TRIP_DRIVER_POSITION, position);
     }
 
     return { driverId: driver.id, status: "ONLINE" as const, tracePointSaved };

@@ -11,6 +11,7 @@ import { RouteIntelligenceModule } from "./modules/route-intelligence/route-inte
 import { TripModule } from "./modules/trip/trip.module.js";
 import { HealthModule } from "./shared/health/health.module.js";
 import { PrismaModule } from "./shared/prisma/prisma.module.js";
+import { RealtimeModule } from "./shared/realtime/realtime.module.js";
 import { RedisModule } from "./shared/redis/redis.module.js";
 import { RequestContextMiddleware } from "./shared/middleware/request-context.middleware.js";
 
@@ -19,6 +20,7 @@ import { RequestContextMiddleware } from "./shared/middleware/request-context.mi
   imports: [
     PrismaModule,
     RedisModule,
+    RealtimeModule,
     HealthModule,
     IdentityModule,
     GeoModule,

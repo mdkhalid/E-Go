@@ -11,6 +11,7 @@ import {
 } from "@e-go/shared";
 import { PricingService } from "../pricing/pricing.service.js";
 import { PrismaService } from "../../shared/prisma/prisma.service.js";
+import { RealtimeEvents, RealtimeService } from "../../shared/realtime/realtime.service.js";
 
 /** Bargain limits (LLD §4 product bounds). Per-city config replaces these defaults in a later slice. */
 export const DEFAULT_NEGOTIATION_CONFIG = {
@@ -44,6 +45,7 @@ export class BookingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async createBooking(input: CreateBookingInput) {
@@ -183,6 +185,18 @@ export class BookingService {
     }
   }
 
+  private emitTripStatus(
+    bookingId: string,
+    status: string,
+    extra?: Record<string, unknown>,
+  ): void {
+    this.realtime.emitToBooking(bookingId, RealtimeEvents.TRIP_STATUS, {
+      bookingId,
+      status,
+      ...extra,
+    });
+  }
+
   /** Driver reached the pickup pin (proximity advisory lands with geo presence). */
   async arrive(bookingId: string, user: { userId: string; role: string }) {
     const booking = await this.loadBookingForAction(bookingId, user);
@@ -192,6 +206,7 @@ export class BookingService {
       where: { id: bookingId },
       data: { status: "DRIVER_ARRIVED" },
     });
+    this.emitTripStatus(updated.id, updated.status);
     return { id: updated.id, status: updated.status };
   }
 
@@ -207,6 +222,7 @@ export class BookingService {
       where: { id: bookingId },
       data: { status: "IN_PROGRESS" },
     });
+    this.emitTripStatus(updated.id, updated.status);
     return { id: updated.id, status: updated.status };
   }
 
@@ -228,6 +244,9 @@ export class BookingService {
       },
     });
     // Fare stays exactly the locked amount whatever the actual distance was (price lock).
+    this.emitTripStatus(updated.id, updated.status, {
+      agreedFarePaise: Number(updated.agreedFarePaise),
+    });
     return { id: updated.id, status: updated.status, agreedFarePaise: Number(updated.agreedFarePaise) };
   }
 
@@ -247,6 +266,7 @@ export class BookingService {
       });
       return tx.booking.update({ where: { id: bookingId }, data: { status: cancelledStatus } });
     });
+    this.emitTripStatus(updated.id, updated.status);
     return { id: updated.id, status: updated.status };
   }
 
@@ -281,6 +301,12 @@ export class BookingService {
 
     if (moveM <= TOLERANCE_M) {
       const updated = await this.prisma.booking.update({ where: { id: bookingId }, data: pointData });
+      this.realtime.emitToBooking(bookingId, RealtimeEvents.TRIP_PICKUP_UPDATED, {
+        bookingId,
+        fare_action: "UNCHANGED",
+        move_m: Math.round(moveM),
+        pickup: { lat: pickup.lat, lng: pickup.lng, label: pickup.label },
+      });
       return { fare_action: "UNCHANGED" as const, move_m: Math.round(moveM), booking: this.toPublic(updated) };
     }
 
@@ -311,6 +337,13 @@ export class BookingService {
         sfpPaise: BigInt(estimate.sfpPaise),
         rateCardVersion: estimate.rateCardVersion,
       },
+    });
+    this.realtime.emitToBooking(bookingId, RealtimeEvents.TRIP_PICKUP_UPDATED, {
+      bookingId,
+      fare_action: "RE_ESTIMATED",
+      move_m: Math.round(moveM),
+      pickup: { lat: pickup.lat, lng: pickup.lng, label: pickup.label },
+      sfpPaise: estimate.sfpPaise,
     });
     return {
       fare_action: "RE_ESTIMATED" as const,
@@ -377,6 +410,12 @@ export class BookingService {
         ...this.clearPendingData(),
       },
     });
+    this.realtime.emitToBooking(updated.id, RealtimeEvents.TRIP_FARE_CHANGE, {
+      bookingId: updated.id,
+      fare_action: "RELOCKED",
+      agreedFarePaise: Number(updated.agreedFarePaise),
+      status: updated.status,
+    });
     return {
       fare_action: "RELOCKED" as const,
       bookingId: updated.id,
@@ -395,6 +434,12 @@ export class BookingService {
     const updated = await this.prisma.booking.update({
       where: { id: bookingId },
       data: { ...this.clearPendingData() },
+    });
+    this.realtime.emitToBooking(updated.id, RealtimeEvents.TRIP_FARE_CHANGE, {
+      bookingId: updated.id,
+      fare_action: "REJECTED",
+      agreedFarePaise: updated.agreedFarePaise ? Number(updated.agreedFarePaise) : null,
+      status: updated.status,
     });
     return {
       fare_action: "REJECTED" as const,
@@ -504,6 +549,13 @@ export class BookingService {
       throw new ApiError("VALIDATION_FAILED", "A fare change is already awaiting the other party");
     }
 
+    this.realtime.emitToBooking(booking.id, RealtimeEvents.TRIP_FARE_CHANGE, {
+      bookingId: booking.id,
+      fare_action: type === "DESTINATION" ? "DESTINATION_CHANGE_PROPOSED" : "RELOCK_REQUIRED",
+      changeType: type,
+      pendingFarePaise: estimate.sfpPaise,
+      pendingExpiresAt: expiresAt,
+    });
     return {
       fare_action: (type === "DESTINATION" ? "DESTINATION_CHANGE_PROPOSED" : "RELOCK_REQUIRED") as
         | "DESTINATION_CHANGE_PROPOSED"

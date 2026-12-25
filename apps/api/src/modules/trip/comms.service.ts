@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ApiError } from "@e-go/shared";
 import { PrismaService } from "../../shared/prisma/prisma.service.js";
+import { RealtimeEvents, RealtimeService } from "../../shared/realtime/realtime.service.js";
 import { BookingService } from "./booking.service.js";
 import { DevMaskedNumberProvider } from "./masked-number.provider.js";
 
@@ -45,6 +46,7 @@ export class CommsService {
     private readonly prisma: PrismaService,
     private readonly bookings: BookingService,
     private readonly maskedProvider: DevMaskedNumberProvider,
+    private readonly realtime: RealtimeService,
   ) {}
 
   private async loadPartyBooking(bookingId: string, user: PartyUser) {
@@ -129,7 +131,7 @@ export class CommsService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const created = await this.prisma.$transaction(async (tx) => {
         const seq = (await tx.chatMessage.count({ where: { bookingId } })) + 1;
         return tx.chatMessage.create({
           data: {
@@ -142,6 +144,18 @@ export class CommsService {
           },
         });
       });
+      // Persisted first, pushed second (LLD §7A). Idempotent replays above
+      // return the stored row without re-emitting — it was pushed on creation.
+      this.realtime.emitToBooking(bookingId, RealtimeEvents.CHAT_MESSAGE, {
+        id: created.id,
+        senderId: created.senderId,
+        kind: created.kind,
+        body: created.body,
+        seq: created.seq,
+        clientMsgId: created.clientMsgId,
+        createdAt: created.createdAt,
+      });
+      return created;
     } catch {
       // Concurrent duplicate client_msg_id: return the winner's row.
       const raced = await this.prisma.chatMessage.findUnique({

@@ -11,6 +11,7 @@ import {
   type Paise,
 } from "@e-go/shared";
 import { PrismaService } from "../../shared/prisma/prisma.service.js";
+import { RealtimeEvents, RealtimeService } from "../../shared/realtime/realtime.service.js";
 import { BookingService, DEFAULT_NEGOTIATION_CONFIG } from "../trip/booking.service.js";
 
 interface PartyUser {
@@ -25,6 +26,7 @@ export class NegotiationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async getNegotiation(id: string, user: PartyUser) {
@@ -66,12 +68,14 @@ export class NegotiationService {
         nowMs,
       });
     } catch (err) {
-      await this.expireIfNeeded(negotiation.id, err);
+      await this.expireIfNeeded(negotiation, err);
       throw err;
     }
 
+    let savedSeq = 0;
     const saved = await this.prisma.$transaction(async (tx) => {
       const seq = (await tx.negotiationMessage.count({ where: { negotiationId: id } })) + 1;
+      savedSeq = seq;
       const updated = await tx.negotiation.update({
         where: { id },
         data: {
@@ -97,8 +101,21 @@ export class NegotiationService {
       return updated;
     });
 
+    const payload = {
+      negotiationId: saved.id,
+      bookingId: negotiation.bookingId,
+      seq: savedSeq,
+      status: saved.status,
+      roundNo: saved.roundNo,
+      currentOfferPaise: Number(saved.currentOfferPaise),
+      offeredBy: saved.offeredBy,
+      actor,
+    };
+    this.realtime.emitToBooking(negotiation.bookingId, RealtimeEvents.NEGOTIATION_OFFER, payload);
+
     return {
       id: saved.id,
+      seq: savedSeq,
       status: saved.status,
       roundNo: saved.roundNo,
       currentOfferPaise: Number(saved.currentOfferPaise),
@@ -121,7 +138,7 @@ export class NegotiationService {
     try {
       accepted = evaluateAccept({ state: await this.toState(negotiation), actor, nowMs });
     } catch (err) {
-      await this.expireIfNeeded(negotiation.id, err);
+      await this.expireIfNeeded(negotiation, err);
       throw err;
     }
     const lockedFare: Paise = accepted.lockedFarePaise;
@@ -186,6 +203,21 @@ export class NegotiationService {
       return tx.booking.findUniqueOrThrow({ where: { id: negotiation.bookingId } });
     });
 
+    this.realtime.emitToBooking(
+      negotiation.bookingId,
+      RealtimeEvents.NEGOTIATION_ACCEPTED,
+      {
+        negotiationId: id,
+        bookingId: result.id,
+        status: "ACCEPTED",
+        bookingStatus: result.status,
+        driverId: result.driverId,
+        lockedFarePaise: Number(result.agreedFarePaise),
+        fareLockedAt: result.fareLockedAt,
+        actor,
+      },
+    );
+
     return {
       negotiationId: id,
       status: "ACCEPTED",
@@ -212,7 +244,7 @@ export class NegotiationService {
         throw new ApiError("NEGOTIATION_EXPIRED", "Negotiation window has expired", true);
       }
     } catch (err) {
-      await this.expireIfNeeded(negotiation.id, err);
+      await this.expireIfNeeded(negotiation, err);
       throw err;
     }
 
@@ -232,6 +264,14 @@ export class NegotiationService {
           amountPaise: negotiation.currentOfferPaise,
         },
       });
+    });
+
+    this.realtime.emitToBooking(negotiation.bookingId, RealtimeEvents.NEGOTIATION_REJECTED, {
+      negotiationId: id,
+      bookingId: negotiation.bookingId,
+      status: "REJECTED",
+      bookingStatus: "EXPIRED",
+      actor,
     });
 
     return { id, status: "REJECTED", bookingId: negotiation.bookingId, bookingStatus: "EXPIRED" };
@@ -340,12 +380,20 @@ export class NegotiationService {
     };
   }
 
-  private async expireIfNeeded(negotiationId: string, err: unknown): Promise<void> {
+  private async expireIfNeeded(
+    negotiation: { id: string; bookingId: string },
+    err: unknown,
+  ): Promise<void> {
     if (err instanceof ApiError && err.code === "NEGOTIATION_EXPIRED") {
       await this.prisma.negotiation.update({
-        where: { id: negotiationId },
+        where: { id: negotiation.id },
         data: { status: "EXPIRED" },
       }).catch(() => undefined);
+      this.realtime.emitToBooking(negotiation.bookingId, RealtimeEvents.NEGOTIATION_EXPIRED, {
+        negotiationId: negotiation.id,
+        bookingId: negotiation.bookingId,
+        status: "EXPIRED",
+      });
     }
   }
 }
