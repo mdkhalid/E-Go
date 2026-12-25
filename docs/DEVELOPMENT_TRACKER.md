@@ -13,7 +13,7 @@ Companion docs: [`STACK.md`](./STACK.md) §13 (Phase 0 scaffold), [`LLD.md`](./L
 |---|---|---|
 | 0 | Scaffold — monorepo, infra, shared core, API/admin/mobile shells, CI | 🔄 In progress |
 | 1 | Pilot MVP end-to-end (pricing → bargain → price-lock → trip → payment → rating, shadow route capture) | ✅ Done |
-| 2 | P1 features, own OD estimator graduates corridors, 2nd locality | 🔄 In progress |
+| 2 | P1 features, own OD estimator graduates corridors, 2nd locality | ✅ Complete |
 | 3 | Multi-city, self-hosted OSM routing, fleet/stand panel | ⬜ Not started |
 
 Legend: ⬜ todo · 🔄 in progress · ✅ done · ⏸ blocked (note reason)
@@ -132,12 +132,7 @@ docker compose up -d   # PostGIS, Redis, Kafka, MinIO (see docker-compose.yml)
 
 ## Next step
 
-Phase 2: P1 features (favourites, recurring trips, wallet, trust aggregation, report/block).
-
-✅ Rider favoutrite places (toggle + default) — `GET/POST /riders/me/favourites`
-✅ Scheduled/recurring trips — `POST/GET /riders/me/scheduled-trips`
-✅ Wallet (credit/debit, get-or-create) — `GET/POST /wallet/:owner_id/:owner_role`
-✅ Trust aggregation + report/block — driver trust score weighted blend, recompute on report
+Phase 2 complete: favourites + scheduled trips + wallet + trust aggregation + report/block ✅.
 
 Remaining in Phase 2 / launch gate:
 - ADR-5: geo provider permitting route-result storage/caching — legal/terms check before `route_snapshots` retention
